@@ -121,6 +121,13 @@ static BOOL IGTIsSponsored(id o) {
     objc_setAssociatedObject(self, &kReelMediaKey, media, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
+// 458 configures reels through the view model instead; its mediaAccess is the reel's media.
+- (void)configureWithViewModel:(id)viewModel {
+    %orig;
+    id media = IGTSafeValue(viewModel, @"mediaAccess");
+    if (media) objc_setAssociatedObject(self, &kReelMediaKey, media, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
 // Pill just above the like/comment/share column; tap downloads this reel.
 - (void)layoutSubviews {
     %orig;
@@ -160,6 +167,7 @@ static BOOL IGTIsSponsored(id o) {
         %init(FeedDownload);
     Class reelUFI = objc_getClass("_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI");
     if (IGTCanHook(reelUFI, @selector(configureWithMedia:interactionCountVisibilityHelper:), @"reel download")
+        && IGTCanHook(reelUFI, @selector(configureWithViewModel:), @"reel download")
         && IGTCanHook(reelUFI, @selector(layoutSubviews), @"reel download"))
         %init(ReelDownload, IGSundialViewerVerticalUFI = reelUFI);
 }
