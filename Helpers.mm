@@ -80,3 +80,74 @@ id IGTIvar(id obj, const char *name) {
     const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
     return (type && type[0] == '@') ? object_getIvar(obj, iv) : nil;
 }
+
+// Full-screen image viewer: pinch to zoom, tap to close, save to Photos.
+@interface IGTImageViewer : UIViewController <UIScrollViewDelegate>
+@property (nonatomic, strong) UIImage *image;
+@property (nonatomic, strong) UIImageView *imageView;
+@end
+
+@implementation IGTImageViewer
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.blackColor;
+    UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:self.view.bounds];
+    scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    scroll.delegate = self;
+    scroll.maximumZoomScale = 5;
+    self.imageView = [[UIImageView alloc] initWithFrame:scroll.bounds];
+    self.imageView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.imageView.contentMode = UIViewContentModeScaleAspectFit;
+    self.imageView.image = self.image;
+    [scroll addSubview:self.imageView];
+    [self.view addSubview:scroll];
+    [scroll addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(close)]];
+
+    __weak IGTImageViewer *weakSelf = self;
+    UIButton *save = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+        UIImage *img = weakSelf.image;
+        if (img) UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil);
+        IGTToast(@"Saved to Photos");
+    }]];
+    [save setImage:[UIImage systemImageNamed:@"square.and.arrow.down"] forState:UIControlStateNormal];
+    save.tintColor = UIColor.whiteColor;
+    save.accessibilityLabel = @"Save";
+    save.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:save];
+    [save.trailingAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.trailingAnchor constant:-16].active = YES;
+    [save.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-16].active = YES;
+    [save.widthAnchor constraintEqualToConstant:44].active = YES;
+    [save.heightAnchor constraintEqualToConstant:44].active = YES;
+}
+- (UIView *)viewForZoomingInScrollView:(UIScrollView *)s { return self.imageView; }
+- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+@end
+
+void IGTShowImage(UIImage *image) {
+    UIViewController *top = IGTTopViewController();
+    if (!image || !top) return;
+    IGTImageViewer *viewer = [IGTImageViewer new];
+    viewer.image = image;
+    viewer.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    viewer.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+    [top presentViewController:viewer animated:YES completion:nil];
+}
+
+// Longest text shown inside a view tree (a comment cell's body beats its username and timestamp).
+NSString *IGTLongestText(UIView *root) {
+    NSString *best = nil;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+    while (queue.count) {
+        UIView *v = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        NSString *text = nil;
+        if ([v respondsToSelector:@selector(attributedText)]) text = [[(id)v attributedText] string];
+        if (!text.length && [v respondsToSelector:@selector(text)]) {
+            id t = [(id)v text];
+            if ([t isKindOfClass:NSString.class]) text = t;
+        }
+        if (text.length > best.length) best = text;
+        [queue addObjectsFromArray:v.subviews];
+    }
+    return best;
+}

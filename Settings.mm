@@ -37,6 +37,9 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                 [rows addObject:@[name, name]];
             return (NSArray *)rows;
         };
+        IGTChoices speeds = ^{
+            return @[@[@"1", @"Normal"], @[@"1.25", @"1.25×"], @[@"1.5", @"1.5×"], @[@"1.75", @"1.75×"], @[@"2", @"2×"], @[@"0.75", @"0.75×"]];
+        };
         IGTChoices chatThemes = ^{
             NSMutableArray *rows = [NSMutableArray arrayWithObject:@[@"default", @"Instagram default"]];
             for (NSArray *p in IGTChatThemePresets()) [rows addObject:@[p[0], p[1]]];
@@ -61,8 +64,8 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                    @{ @"key": @"downloadButton", @"title": @"Download button (feed posts; long-press comment on reels)", @"default": @YES },
                    @{ @"key": @"hideSponsoredFeed", @"title": @"Hide sponsored posts", @"default": @YES },
                    @{ @"key": @"hideSuggestedUsers", @"title": @"Hide suggested accounts", @"default": @YES },
-                   @{ @"key": @"hideThreadsPosts", @"title": @"Hide Threads posts", @"default": @YES },
                    @{ @"key": @"hideMetaAI", @"title": @"Hide Meta AI on posts", @"default": @YES },
+                   @{ @"key": @"copyComments", @"title": @"Long-press a comment to copy it", @"default": @YES },
                    @{ @"key": @"disableFeedAutoplay", @"title": @"Don't autoplay videos", @"default": @NO },
                    @{ @"key": @"confirmLikes", @"title": @"Confirm likes", @"default": @NO },
                    @{ @"key": @"confirmReposts", @"title": @"Confirm reposts", @"default": @NO },
@@ -70,6 +73,8 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
             @{ @"title": @"Reels",
                @"items": @[
                    @{ @"key": @"hideReelsAds", @"title": @"Hide ads", @"default": @YES },
+                   @{ @"key": @"reelsAutoAdvance", @"title": @"Play the next reel when one ends", @"default": @YES },
+                   @{ @"key": @"videoSpeed", @"title": @"Video speed (restart to apply)", @"default": @"1", @"choices": speeds },
                    @{ @"key": @"confirmReelLikes", @"title": @"Confirm likes", @"default": @NO },
                ] },
             @{ @"title": @"Stories",
@@ -86,6 +91,18 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                @"items": @[
                    @{ @"key": @"hideTyping", @"title": @"Hide that I'm typing", @"default": @YES },
                    @{ @"key": @"confirmCalls", @"title": @"Confirm calls", @"default": @YES },
+                   @{ @"key": @"hideChatCallButtons", @"title": @"Hide call buttons in chats", @"default": @YES },
+                   @{ @"key": @"hideBlendButton", @"title": @"Hide the Blend button", @"default": @YES },
+               ] },
+            @{ @"title": @"Threads",
+               @"items": @[
+                   @{ @"key": @"hideThreadsPosts", @"title": @"Hide Threads posts in the feed", @"default": @YES },
+                   @{ @"key": @"hideThreadsNotifications", @"title": @"Hide Threads notifications in Activity", @"default": @YES },
+               ] },
+            @{ @"title": @"Profiles & links",
+               @"items": @[
+                   @{ @"key": @"profilePhotoZoom", @"title": @"Double-tap a profile photo to enlarge it", @"default": @YES },
+                   @{ @"key": @"openLinksInBrowser", @"title": @"Open web links in Safari", @"default": @YES },
                ] },
             @{ @"title": @"Tab bar",
                @"items": @[

@@ -5,9 +5,9 @@ INSTALL_TARGET_PROCESSES = Instagram
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = IGG
-IGG_FILES = Tweak.xm Privacy.xm Stories.xm Feed.xm Tabs.xm Appearance.xm ChatThemes.xm Settings.mm Helpers.mm Downloader.mm
+IGG_FILES = Tweak.xm Privacy.xm Stories.xm Feed.xm Reels.xm Social.xm Messages.xm Tabs.xm Appearance.xm ChatThemes.xm Settings.mm Helpers.mm Downloader.mm
 IGG_CFLAGS = -fobjc-arc
-IGG_FRAMEWORKS = UIKit Foundation Photos
+IGG_FRAMEWORKS = UIKit Foundation Photos AVFoundation
 # Sideloading has no Substrate/ElleKit: hook with the ObjC runtime and don't link CydiaSubstrate.
 IGG_LOGOS_DEFAULT_GENERATOR = internal
 

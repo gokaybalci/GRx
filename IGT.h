@@ -24,6 +24,9 @@ void IGTToast(NSString *text);
 UIColor *IGTColorFromHex(NSString *hex);
 NSString *IGTHexFromColor(UIColor *color);
 
+void IGTShowImage(UIImage *image);
+NSString *IGTLongestText(UIView *root);
+
 // Object ivar by name, or nil if missing or not an object.
 id IGTIvar(id obj, const char *name);
 

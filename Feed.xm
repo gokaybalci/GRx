@@ -21,7 +21,7 @@ static BOOL IGTHideFeedObject(id o, Class media) {
     if (IGTFlag(@"hideSponsoredFeed") && [o isKindOfClass:media]
         && [o respondsToSelector:@selector(sponsoredPostInfo)] && [o sponsoredPostInfo]) return YES;
     if (IGTFlag(@"hideSuggestedUsers") && IGTNameHas(o, @"SuggestedUser")) return YES;
-    if (IGTFlag(@"hideThreadsPosts") && IGTNameHas(o, @"Threads")) return YES;
+    if (IGTFlag(@"hideThreadsPosts") && (IGTNameHas(o, @"Threads") || [NSStringFromClass([o class]) hasPrefix:@"BCN"])) return YES;
     return NO;
 }
 

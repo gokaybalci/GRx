@@ -24,6 +24,9 @@ deliberately not built (⛔).
 | `Privacy.xm` | Story seen (with mark-seen on demand), typing indicator |
 | `Stories.xm` | Story download and mark-seen buttons, skipping sponsored stories |
 | `Feed.xm` | Feed filters, reels ads, Meta AI on posts, autoplay, downloads (feed and reels) |
+| `Reels.xm` | Reels auto-advance, video speed |
+| `Social.xm` | Copy comments, profile photo zoom, Threads notifications in Activity |
+| `Messages.xm` | Hide call and Blend buttons, open web links in Safari |
 | `Tabs.xm` | Tab hiding, Home-tab long-press |
 | `Appearance.xm` | App font, pure black |
 | `ChatThemes.xm` | Chat theme recoloring |
@@ -58,6 +61,14 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 | Reels ads | `IGSundialFeedAdHandler` | `_isAdsFree` (Instagram's own ad-free path) |
 | Story buttons, story ads | `IGStoryViewerViewController` | `viewDidAppear:`, `currentStoryItem`, `updateFocusedModelItem:`, `advancePastLastItemWithNavigationAction:` |
 | Meta AI on posts | `IGFeedItemTextMediaAccessor` | `isEligibleForMetaAIContextualEntrypoint` |
+| Threads notifications | `IGActivityFeedViewController` | `objectsForListAdapter:`; rows (`IGNewsStory`) matched on class name and `notificationName`/`destination` ("barcelona"/"threads") |
+| Reels auto-advance | `_TtC30IGSundialCommonUIVideoPlayback26IGSundialVideoPlaybackView` | `videoPlayerDidLoop:` |
+| Video speed | `AVPlayer` | `setRate:`, `play` |
+| Copy comments | `IGCommentGroupTextCell` | `didMoveToWindow` added to this class only |
+| Profile photo zoom | `IGProfileAvatarView` (ivar `_profilePic`) | `layoutSubviews` |
+| Chat call buttons | `IGDirectThreadCallButtonsCoordinator` | `hasVideoCallButton`, `hasAudioCallButton` |
+| Blend button | `IGDirectThreadBlendButtonController` | `blendBarButtonItem` |
+| Open links in Safari | `IGBrowserController` | `presentBrowserWithBrowserSession:viewController:presentingPanGesture:forceFreshLoad:` (session `urlRequest`) |
 | Autoplay | `IGFeedMediaPlaybackEligibility` | `isMediaEligibleForPlayback:mediaMap:withSubItem:` |
 | Feed download | `IGFeedItemMediaCell` (ivar `_post`: `IGMedia`) | `layoutSubviews` |
 | Tabs, settings gesture | `IGTabBar` | `layoutSubviews`, `buttons`; ids `mainfeed-tab`, `explore-tab`, `reels-tab`, `camera-tab`, `direct-inbox-tab` |

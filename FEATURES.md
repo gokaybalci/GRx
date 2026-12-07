@@ -9,7 +9,8 @@ Features grouped by area.
 - ✅ Download button on posts: photos, video, every carousel item (`downloadButton`)
 - ➕ Full action menu: repost, expand, copy caption, show post date
 - ➕ Hold media to view full screen
-- ➕ Hold comment to copy text; GIF comment actions (open, copy link or title, save); image comment actions (save, share)
+- ✅ Long-press a comment to copy it (`copyComments`)
+- ➕ GIF comment actions (open, copy link or title, save); image comment actions (save, share)
 - ➕ Post any Giphy GIF as a comment; stop the "Create Avatar" pop-up on GIF tap
 - ➕ Hide comments preview; hide the full-screen button on feed reels
 - ✅ Don't autoplay videos (`disableFeedAutoplay`)
@@ -48,7 +49,9 @@ Features grouped by area.
 - ➕ Full action menu: share, repost, copy caption, show date
 - ✅ Like confirmation (`confirmReelLikes`)
 - ➕ Repost confirmation
-- ➕ Auto-advance; hold to pause; always show the progress bar; PiP when leaving
+- ✅ Play the next reel when one ends (`reelsAutoAdvance`)
+- ✅ Video speed for all videos (`videoSpeed`)
+- ➕ Hold to pause; always show the progress bar; PiP when leaving
 - ➕ Playback controls (speed kept across reels, volume, skip, frame step, floating button)
 - ➕ Scroll limits; daily reel-count or time limit with break reminders and usage stats; hide the Reels tab
 - ➕ No refresh on Reels-tab tap
@@ -80,7 +83,8 @@ Features grouped by area.
 
 ## Profiles
 - ➕ "Follows you" status on profiles and in lists
-- ➕ Action button: download profile photo and posts, copy URL; hold to zoom profile photo
+- ✅ Double-tap a profile photo to enlarge and save it (`profilePhotoZoom`)
+- ➕ Action button: download posts, copy URL
 - ➕ Follow confirmation
 - ➕ Grid info overlay (date, likes, comments, views, reposts, shares)
 - ➕ Record profiles *I* visit (local history)
@@ -95,7 +99,9 @@ Features grouped by area.
 - ✅ Hide Explore, Reels, Create and Inbox tabs (`hideTab*`)
 - ➕ Hide Profile tab; customize the tab bar; choose the launch tab; Messages-only mode on a schedule
 - ➕ Explore: hide reels, all content, search history, suggested accounts, Discover People
-- ➕ Chats: hide Threads, Blend, call, flag and label buttons, active bar, suggestions, AI chat button, QuickSnap
+- ✅ Hide call buttons and the Blend button in chats (`hideChatCallButtons`, `hideBlendButton`)
+- ✅ Hide Threads notifications in Activity (`hideThreadsNotifications`)
+- ➕ Chats: hide flag and label buttons, active bar, suggestions, AI chat button, QuickSnap
 - ➕ Hide UFI buttons; hide the repost button
 - ➕ Hide in-app message, activity and other-account banners
 - ✅ Light or dark override (`appearance`); pure black in dark mode (`trueBlack`)
@@ -106,7 +112,8 @@ Features grouped by area.
 ## General and utilities
 - ➕ Download manager: quality, original-size photos, album, duplicate check, parallel downloads, retry, resume, progress button; FFmpeg re-encoding (Instagram already ships ffmpegkit)
 - ➕ Media vault: in-app storage with favorites and folders
-- ➕ Tappable links in captions; open links in an external browser; strip tracking from copied links; change the domain in copied links; detect Instagram links
+- ✅ Open web links in Safari (`openLinksInBrowser`)
+- ➕ Tappable links in captions; strip tracking from copied links; change the domain in copied links; detect Instagram links
 - ➕ Watch lives without joining; toggle live comments
 - ➕ Double-tap to skip; confirm scroll-to-top and pull-to-refresh
 - ➕ Allow more accounts (raise the account-switcher limit)
