@@ -3,8 +3,39 @@
 
 @interface IGProfileAvatarView : UIView @end
 @interface IGActivityFeedViewController : UIViewController @end
+@interface IGProfileViewController : UIViewController @end
 
 static char kAvatarGestureKey, kCommentGestureKey;
+static const NSInteger kProfileButtonTag = 0x16C3;
+
+#pragma mark - IGG button on your own profile
+
+// Your own profile is the root of the Profile tab; other people's profiles are pushed on top.
+static void IGTUpdateProfileButton(UIViewController *vc) {
+    if (vc.navigationController.viewControllers.firstObject != vc) return;
+    UIView *root = vc.view;
+    UIButton *button = (UIButton *)[root viewWithTag:kProfileButtonTag];
+    if (!button) {
+        button = [UIButton buttonWithType:UIButtonTypeCustom primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+            IGTOpenSettings();
+        }]];
+        [button setTitle:@"IGG" forState:UIControlStateNormal];
+        button.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightHeavy];
+        [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        button.backgroundColor = [UIColor colorWithRed:0.35 green:0.2 blue:0.75 alpha:1];
+        button.layer.cornerRadius = 13;
+        button.tag = kProfileButtonTag;
+        button.accessibilityLabel = @"IGG settings";
+        button.translatesAutoresizingMaskIntoConstraints = NO;
+        [root addSubview:button];
+        // Middle of the header row: the username sits on the left, Instagram's icons on the right.
+        [button.centerXAnchor constraintEqualToAnchor:root.centerXAnchor].active = YES;
+        [button.centerYAnchor constraintEqualToAnchor:root.safeAreaLayoutGuide.topAnchor constant:22].active = YES;
+        [button.widthAnchor constraintEqualToConstant:52].active = YES;
+        [button.heightAnchor constraintEqualToConstant:26].active = YES;
+    }
+    [root bringSubviewToFront:button];
+}
 
 #pragma mark - Copy comments (long-press)
 
@@ -66,6 +97,15 @@ static BOOL IGTIsThreadsItem(id o) {
 %end
 %end
 
+%group ProfileButton
+%hook IGProfileViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    IGTUpdateProfileButton(self);
+}
+%end
+%end
+
 #pragma mark - Profile photo zoom (double-tap)
 
 %group Avatar
@@ -92,6 +132,8 @@ static BOOL IGTIsThreadsItem(id o) {
 %ctor {
     if (IGTCanHook(objc_getClass("IGActivityFeedViewController"), @selector(objectsForListAdapter:), @"Threads notifications"))
         %init(Activity);
+    if (IGTCanHook(objc_getClass("IGProfileViewController"), @selector(viewDidAppear:), @"profile IGG button"))
+        %init(ProfileButton);
     if (IGTCanHook(objc_getClass("IGProfileAvatarView"), @selector(layoutSubviews), @"profile photo zoom"))
         %init(Avatar);
 

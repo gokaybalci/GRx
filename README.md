@@ -9,7 +9,7 @@ Built against Instagram **457.0.0** (`com.burbn.instagram`).
 
 ## Open the settings
 
-- **Tap the floating IGG button** (drag it anywhere; works without any Instagram hook), or
+- **Tap IGG** in the middle of the header on your own profile, or
 - **tap the banner** that appears for a few seconds at launch (it also shows how many hooks matched), or
 - **Long-press the Home tab**, or
 - **3-finger long-press anywhere** (fallback that works even if every Instagram hook is skipped).
