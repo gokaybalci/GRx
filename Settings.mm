@@ -128,13 +128,14 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                    @{ @"key": @"hideTabInbox", @"title": @"Hide Messages", @"default": @NO },
                ] },
             @{ @"title": @"Debug",
-               @"footer": @"Share log sends IGG.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes.",
+               @"footer": @"Share log sends IGG.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes. Export settings saves your IGG settings as a .plist in Files.",
                @"items": @[
                    @{ @"key": @"hideBetaNag", @"title": @"Hide the TestFlight update screen", @"default": @YES },
                    @{ @"key": @"keychainFix", @"title": @"Keep me logged in (keychain + app group fix)", @"default": @YES },
                    @{ @"key": @"launchBanner", @"title": @"Show the IGG banner at launch", @"default": @NO },
                    @{ @"key": @"debugLogging", @"title": @"Log screen changes and feed item types", @"default": @NO },
                    @{ @"key": @"shareLog", @"title": @"Share log", @"action": @YES },
+                   @{ @"key": @"exportSettings", @"title": @"Export settings to Files", @"action": @YES },
                ] },
         ];
     });
@@ -291,6 +292,20 @@ static void IGTSet(NSString *key, id value) {
         UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[log] applicationActivities:nil];
         share.popoverPresentationController.sourceView = [tv cellForRowAtIndexPath:ip];
         [self presentViewController:share animated:YES completion:nil];
+        return;
+    }
+    if ([item[@"key"] isEqualToString:@"exportSettings"]) {
+        NSMutableDictionary *settings = [NSMutableDictionary dictionary];
+        for (NSDictionary *section in IGTSchema())
+            for (NSDictionary *it in section[@"items"]) {
+                id v = it[@"action"] ? nil : [NSUserDefaults.standardUserDefaults objectForKey:IGTKey(it[@"key"])];
+                if (v) settings[it[@"key"]] = v;
+            }
+        NSURL *url = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:@"IGG-settings.plist"];
+        NSError *err;
+        NSData *data = [NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListXMLFormat_v1_0 options:0 error:&err];
+        if (![data writeToURL:url options:NSDataWritingAtomic error:&err]) { IGTToast(err.localizedDescription); return; }
+        [self presentViewController:[[UIDocumentPickerViewController alloc] initForExportingURLs:@[url] asCopy:YES] animated:YES completion:nil];
         return;
     }
     if ([item[@"key"] isEqualToString:@"followReport"]) { IGTShowFollowReport(self.navigationController); return; }

@@ -125,6 +125,9 @@ static id IGTFindReelMedia(UIView *v, NSMutableArray *seen) {
     if (m || vid) [seen addObject:[NSString stringWithFormat:@"%@(media=%@ video=%@)", [v class], [m class], [vid class]]];
     if ([m respondsToSelector:@selector(video)] || [m respondsToSelector:@selector(photo)]) return m;
     if ([vid respondsToSelector:@selector(videoVersions)] || [vid respondsToSelector:@selector(videoURLForCurrentNetworkConditions)]) return v;
+    // IGSundialVideoPlaybackView keeps its IGVideo in a Swift ivar (`video: IGVideo?`) with no getter.
+    Ivar iv = [NSStringFromClass([v class]) hasSuffix:@"IGSundialVideoPlaybackView"] ? class_getInstanceVariable([v class], "video") : NULL;
+    if (iv && (vid = object_getIvar(v, iv))) return vid;
     for (UIView *s in v.subviews) if ((m = IGTFindReelMedia(s, seen))) return m;
     return nil;
 }
@@ -139,8 +142,17 @@ static id IGTReelMedia(UIView *ufi) {
     return objc_getAssociatedObject(ufi, &kReelMediaKey);
 }
 
+// The UFI often fades in after its last layout, so visibility is refreshed on alpha/hidden changes too.
+static void IGTUpdateReelPill(UIView *ufi) {
+    UIButton *pill = objc_getAssociatedObject(ufi, &kReelGestureKey);
+    pill.hidden = !IGTFlag(@"downloadButton") || ufi.hidden || ufi.alpha < 0.05;
+}
+
 %group ReelDownload
 %hook IGSundialViewerVerticalUFI
+- (void)setAlpha:(CGFloat)alpha { %orig; IGTUpdateReelPill((UIView *)self); }
+- (void)setHidden:(BOOL)hidden { %orig; IGTUpdateReelPill((UIView *)self); }
+
 - (void)configureWithMedia:(id)media interactionCountVisibilityHelper:(id)helper {
     %orig;
     objc_setAssociatedObject(self, &kReelMediaKey, media, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -168,7 +180,7 @@ static id IGTReelMedia(UIView *ufi) {
         objc_setAssociatedObject(ufi, &kReelGestureKey, pill, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (pill.superview != container) [container addSubview:pill];
-    pill.hidden = !IGTFlag(@"downloadButton") || ufi.hidden || ufi.alpha < 0.05;
+    IGTUpdateReelPill(ufi);
     pill.center = CGPointMake(CGRectGetMidX(ufi.frame), CGRectGetMinY(ufi.frame) - pill.bounds.size.height / 2 - 6);
     [container bringSubviewToFront:pill];
 }

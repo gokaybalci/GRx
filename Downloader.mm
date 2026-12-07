@@ -27,6 +27,7 @@ static NSArray *IGTItems(id<IGTMediaLike> media) {
 }
 
 static id IGTVideoOf(id<IGTMediaLike> m) {
+    if ([m respondsToSelector:@selector(videoVersions)]) return m; // a bare IGVideo (458 reels)
     return [m respondsToSelector:@selector(video)] ? m.video : nil;
 }
 
