@@ -1,0 +1,50 @@
+// Shared helpers for all hook files. Every file is ObjC++ (.xm/.mm) so linkage matches.
+#import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+
+#define IGTLog(fmt, ...) NSLog(@"[IGG] " fmt, ##__VA_ARGS__)
+
+// Settings (Settings.mm). Stored on the device in NSUserDefaults; defaults live in the schema there.
+BOOL IGTFlag(NSString *key);
+NSString *IGTString(NSString *key);
+void IGTOpenSettings(void);
+// Selected chat theme as @{background, accent} UIColors, or nil for Instagram's own.
+NSDictionary *IGTChatThemeColors(void);
+extern NSString *const IGTSettingsChangedNotification;
+
+// Hook safety: class exists and implements `sel` itself (not inherited).
+// For class methods pass the metaclass: object_getClass(cls).
+BOOL IGTCanHook(Class cls, SEL sel, NSString *what);
+
+// UI (Helpers.mm)
+UIWindow *IGTKeyWindow(void);
+UIViewController *IGTTopViewController(void);
+void IGTConfirm(NSString *title, NSString *action, void (^go)(void));
+void IGTToast(NSString *text);
+UIColor *IGTColorFromHex(NSString *hex);
+NSString *IGTHexFromColor(UIColor *color);
+
+// Object ivar by name, or nil if missing or not an object.
+id IGTIvar(id obj, const char *name);
+
+// Retains a block as a gesture/control target.
+@interface IGTBlockTarget : NSObject
+@property (nonatomic, copy) void (^block)(id sender);
+- (void)fire:(id)sender;
+@end
+
+// Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items).
+void IGTDownloadMedia(id media);
+
+// Instagram model selectors we call (verified in 457.0.0; always respondsToSelector-guarded).
+@protocol IGTMediaLike <NSObject>
+@optional
+- (id)items;
+- (id)photo;
+- (id)video;
+- (id)sponsoredPostInfo;
+- (id)imageURLForWidth:(double)width;
+- (id)videoURLForCurrentNetworkConditions;
+- (id)buttons;
+- (id)commentButton;
+@end

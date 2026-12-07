@@ -1,0 +1,114 @@
+# IGG
+
+A personal Instagram tweak for sideloading (Feather). No jailbreak, no Substrate, no server: every
+feature has a switch in an in-app settings screen, stored on the device.
+Built against Instagram **457.0.0** (`com.burbn.instagram`).
+
+> **Account risk.** Instagram's terms forbid modified clients. A modified client can bring login
+> challenges, action blocks or account suspension. **Test with a throwaway account first.**
+
+## Open the settings
+
+- **Long-press the Home tab**, or
+- **3-finger long-press anywhere** (fallback that works even if every Instagram hook is skipped).
+
+Defaults are the owner's preferences. FEATURES.md tracks what's built (✅), planned (➕) and
+deliberately not built (⛔).
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `Settings.mm` | Settings schema (defaults + UI in one table), storage, settings screen, entry gestures, light/dark override |
+| `Tweak.xm` | Debug screen logging and confirmations (likes, reposts, reels, stories, calls) |
+| `Privacy.xm` | Story seen, typing indicator |
+| `Feed.xm` | Sponsored-post filter, autoplay, downloads (feed and reels) |
+| `Tabs.xm` | Tab hiding, Home-tab long-press |
+| `Appearance.xm` | App font, pure black |
+| `ChatThemes.xm` | Chat theme recoloring |
+| `Downloader.mm` | Saves an `IGMedia` (every carousel item) to Photos |
+| `Helpers.mm`, `IGT.h` | Shared helpers and declarations |
+| `tools/objc_dump.py` | Lists ObjC classes, methods, category methods and ivars in an Instagram build (handles chained fixups, which `llvm-objdump` does not) |
+
+Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the hook, and an
+`IGTCanHook(...)` + `%init(...)` line in that file's `%ctor`.
+
+## Target facts (457.0.0)
+
+- Bundle ID `com.burbn.instagram`, `MinimumOSVersion` 16.3, arm64, `cryptid 0` (decrypted)
+- Most model and UI code (`IGMedia`, `IGPhoto`, `IGVideo`, `IGTabBar`…) lives in
+  `Frameworks/FBSharedFramework.framework`, not the main binary.
+- Instagram ships 15 alternate app icons (`CFBundleAlternateIcons`), which the icon switcher uses.
+- Networking runs on Meta's Tigon stack and MQTT. IGG never touches it.
+
+## Hook map
+
+| Feature | Class | Method |
+|---|---|---|
+| Debug logging | `_TtC14IGHomeMainFeed28IGHomeMainFeedViewController`, `IGStoryViewerViewController`, `IGDirectThreadViewController` | `viewDidAppear:` |
+| | `IGTabBarController` | `tabBar:didInternallySelectItemAtIndex:` |
+| Feed like / repost confirm | `IGFeedItemUFICell` | `UFIButtonBarDidTapOnLike:`, `UFIButtonBarDidTapOnRepost:` |
+| Reel like confirm, reel download | `_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI` | `didTapLikeButton`, `configureWithMedia:interactionCountVisibilityHelper:`, `commentButton` |
+| Story like confirm | `_TtC22IGStoryLikesController38IGStoryLikesInteractionControllingImpl` | `handleStoryLikeTapWith:` |
+| Call confirm | `IGDirectThreadCallButtonsCoordinator` | `_didTapButtonWithCallType:tapSource:` |
+| Story seen | `_TtC27IGStoryItemSeenStateHandler27IGStoryItemSeenStateHandler` | `markItemAsSeen` |
+| Typing | `IGDirectTypingStatusService` | `updateOutgoingStatusIsActive:threadKey:threadMetadata:typingStatusType:` |
+| Sponsored posts | `IGMainFeedListAdapterDataSource` | `objectsForListAdapter:` |
+| Autoplay | `IGFeedMediaPlaybackEligibility` | `isMediaEligibleForPlayback:mediaMap:withSubItem:` |
+| Feed download | `IGFeedItemMediaCell` (ivar `_post`: `IGMedia`) | `layoutSubviews` |
+| Tabs, settings gesture | `IGTabBar` | `layoutSubviews`, `buttons`; ids `mainfeed-tab`, `explore-tab`, `reels-tab`, `camera-tab`, `direct-inbox-tab` |
+| App font | `UIFont` (class methods) | `systemFontOfSize:`, `systemFontOfSize:weight:`, `boldSystemFontOfSize:`, `italicSystemFontOfSize:` |
+| Pure black | `UIView` | `setBackgroundColor:` (only dynamic colors that are dark gray in dark mode) |
+| Chat themes | `IGDirectThreadThemeProvider` | `themeForThreadAppearance:…`, `themeForThreadMessageAppearance:metadata:`; rebuilt via `IGDirectThreadTheme +_themeByResolvingInterfaceStyle:…` |
+| Media model | `IGMedia` → `IGPhoto`, `IGVideo` | `items`, `photo`, `video`, `sponsoredPostInfo`; `imageURLForWidth:`; `videoURLForCurrentNetworkConditions` |
+
+Regenerate method lists for a new Instagram version:
+```bash
+python3 -I tools/objc_dump.py Payload/Instagram.app/Frameworks/FBSharedFramework.framework/FBSharedFramework '^IGMedia$'
+```
+
+## Build
+
+Theos at `~/theos` (the installer fetches the Linux toolchain and SDKs; no Xcode needed):
+```bash
+make package FINALPACKAGE=1
+```
+Output: `.theos/obj/IGG.dylib` and a `.deb` in `packages/`. Check it doesn't link CydiaSubstrate
+(only its own install path should mention MobileSubstrate):
+```bash
+llvm-otool -L .theos/obj/IGG.dylib
+```
+
+## Inject and sign
+
+Use a **clean decrypted IPA**. Don't inject into an IPA that already has another tweak injected: its
+load commands stay behind and the tweaks conflict.
+
+- **Feather:** add `IGG.dylib` (or the `.deb`) under Tweaks in the signing options.
+- **cyan:**
+  ```bash
+  cyan -i Instagram-457-clean.ipa -o Instagram-457-igg.ipa -f .theos/obj/IGG.dylib
+  ```
+
+Feather checklist:
+- [ ] `.p12` + password, and a `.mobileprovision` for the same certificate (paid developer account;
+      free 7-day certificates are impractical)
+- [ ] The device's UDID is in the profile
+- [ ] Bundle ID matches the profile's App ID (a wildcard profile is easiest); keep it different from
+      the App Store Instagram if both are installed
+- [ ] Remove app extensions (`PlugIns/*.appex`), or give each a matching App ID
+- [ ] Push notifications and some keychain groups won't work with a stripped profile; that's expected
+- [ ] Logs:
+  ```bash
+  idevicesyslog | grep '\[IGG\]'
+  ```
+  `loaded` means IGG is in. `skipping … hook` names a hook that doesn't match this Instagram version.
+
+## Staying alive across Instagram updates
+
+- Every hook is its own `%group`, installed only if the class exists **and implements the method
+  itself** (`IGTCanHook`). A renamed class logs `skipping … hook` instead of crashing, and the check
+  prevents accidentally hooking a UIKit method app-wide.
+- Chat themes copy the original theme field by field. If a getter is missing, IGG keeps Instagram's
+  theme and logs the theme class's method list, so the key list can be fixed.
+- On each Instagram release, rerun `tools/objc_dump.py` on the hook-map classes and compare.

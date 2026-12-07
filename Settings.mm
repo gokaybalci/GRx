@@ -1,0 +1,270 @@
+// Settings: schema (single source of truth for defaults and UI), storage, and the settings screen.
+// Open it by long-pressing the Home tab, or with a 3-finger long-press anywhere.
+#import "IGT.h"
+
+NSString *const IGTSettingsChangedNotification = @"IGGSettingsChanged";
+static NSString *const kPrefix = @"igg.";
+
+typedef NSArray<NSArray<NSString *> *> *(^IGTChoices)(void); // rows of @[value, label]
+
+// Chat theme presets: id, label, background, accent.
+static NSArray<NSArray<NSString *> *> *IGTChatThemePresets(void) {
+    return @[
+        @[@"midnight", @"Midnight", @"#0B1020", @"#7C9CFF"],
+        @[@"ocean", @"Ocean", @"#0E3A4F", @"#4FD1C5"],
+        @[@"forest", @"Forest", @"#14261C", @"#7BD389"],
+        @[@"sunset", @"Sunset", @"#2B1320", @"#FF8A5B"],
+        @[@"rose", @"Rose", @"#FFF1F3", @"#E0497A"],
+        @[@"paper", @"Paper", @"#FAF7F0", @"#8A6D3B"],
+    ];
+}
+
+static NSArray<NSDictionary *> *IGTSchema(void) {
+    static NSArray *schema;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        IGTChoices appearance = ^{ return @[@[@"system", @"System"], @[@"light", @"Light"], @[@"dark", @"Dark"]]; };
+        IGTChoices fonts = ^{
+            NSMutableArray *rows = [NSMutableArray arrayWithObject:@[@"", @"System (default)"]];
+            for (NSString *f in [UIFont.familyNames sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)])
+                [rows addObject:@[f, f]];
+            return (NSArray *)rows;
+        };
+        IGTChoices icons = ^{
+            NSMutableArray *rows = [NSMutableArray arrayWithObject:@[@"", @"Default"]];
+            NSDictionary *alt = NSBundle.mainBundle.infoDictionary[@"CFBundleIcons"][@"CFBundleAlternateIcons"];
+            for (NSString *name in [alt.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)])
+                [rows addObject:@[name, name]];
+            return (NSArray *)rows;
+        };
+        IGTChoices chatThemes = ^{
+            NSMutableArray *rows = [NSMutableArray arrayWithObject:@[@"default", @"Instagram default"]];
+            for (NSArray *p in IGTChatThemePresets()) [rows addObject:@[p[0], p[1]]];
+            [rows addObject:@[@"custom", @"Custom (colors below)"]];
+            return (NSArray *)rows;
+        };
+        // Defaults are the owner's preferences.
+        schema = @[
+            @{ @"title": @"Appearance",
+               @"footer": @"App font applies after you restart Instagram. Chat themes apply to chats you open next.",
+               @"items": @[
+                   @{ @"key": @"appearance", @"title": @"Light or dark", @"default": @"system", @"choices": appearance },
+                   @{ @"key": @"trueBlack", @"title": @"Pure black in dark mode", @"default": @YES },
+                   @{ @"key": @"appFont", @"title": @"App font", @"default": @"", @"choices": fonts },
+                   @{ @"key": @"appIcon", @"title": @"App icon", @"default": @"", @"choices": icons },
+                   @{ @"key": @"chatTheme", @"title": @"Chat theme", @"default": @"default", @"choices": chatThemes },
+                   @{ @"key": @"chatThemeBackground", @"title": @"Custom theme background", @"default": @"#101828", @"color": @YES },
+                   @{ @"key": @"chatThemeAccent", @"title": @"Custom theme accent", @"default": @"#8B5CF6", @"color": @YES },
+               ] },
+            @{ @"title": @"Feed",
+               @"items": @[
+                   @{ @"key": @"downloadButton", @"title": @"Download button (feed posts; long-press comment on reels)", @"default": @YES },
+                   @{ @"key": @"hideSponsoredFeed", @"title": @"Hide sponsored posts", @"default": @YES },
+                   @{ @"key": @"disableFeedAutoplay", @"title": @"Don't autoplay videos", @"default": @NO },
+                   @{ @"key": @"confirmLikes", @"title": @"Confirm likes", @"default": @NO },
+                   @{ @"key": @"confirmReposts", @"title": @"Confirm reposts", @"default": @NO },
+               ] },
+            @{ @"title": @"Reels",
+               @"items": @[
+                   @{ @"key": @"confirmReelLikes", @"title": @"Confirm likes", @"default": @NO },
+               ] },
+            @{ @"title": @"Stories",
+               @"items": @[
+                   @{ @"key": @"noStorySeen", @"title": @"Don't mark stories seen", @"default": @YES },
+                   @{ @"key": @"confirmStoryLikes", @"title": @"Confirm likes", @"default": @NO },
+               ] },
+            @{ @"title": @"Messages",
+               @"footer": @"To stop read receipts, use Instagram's own Settings › Messages › Read receipts.",
+               @"items": @[
+                   @{ @"key": @"hideTyping", @"title": @"Hide that I'm typing", @"default": @YES },
+                   @{ @"key": @"confirmCalls", @"title": @"Confirm calls", @"default": @YES },
+               ] },
+            @{ @"title": @"Tab bar",
+               @"items": @[
+                   @{ @"key": @"hideTabExplore", @"title": @"Hide Explore", @"default": @NO },
+                   @{ @"key": @"hideTabReels", @"title": @"Hide Reels", @"default": @NO },
+                   @{ @"key": @"hideTabCreate", @"title": @"Hide Create", @"default": @NO },
+                   @{ @"key": @"hideTabInbox", @"title": @"Hide Messages", @"default": @NO },
+               ] },
+            @{ @"title": @"Debug",
+               @"items": @[
+                   @{ @"key": @"debugLogging", @"title": @"Log screen changes to the console", @"default": @NO },
+               ] },
+        ];
+    });
+    return schema;
+}
+
+static NSString *IGTKey(NSString *key) { return [kPrefix stringByAppendingString:key]; }
+
+BOOL IGTFlag(NSString *key) { return [NSUserDefaults.standardUserDefaults boolForKey:IGTKey(key)]; }
+
+NSString *IGTString(NSString *key) {
+    id v = [NSUserDefaults.standardUserDefaults objectForKey:IGTKey(key)];
+    return [v isKindOfClass:NSString.class] ? v : @"";
+}
+
+NSDictionary *IGTChatThemeColors(void) {
+    NSString *theme = IGTString(@"chatTheme");
+    NSString *bg = nil, *accent = nil;
+    if ([theme isEqualToString:@"custom"]) {
+        bg = IGTString(@"chatThemeBackground");
+        accent = IGTString(@"chatThemeAccent");
+    }
+    for (NSArray *p in IGTChatThemePresets()) if ([p[0] isEqualToString:theme]) { bg = p[2]; accent = p[3]; }
+    UIColor *b = IGTColorFromHex(bg), *a = IGTColorFromHex(accent);
+    return (b && a) ? @{ @"background": b, @"accent": a } : nil;
+}
+
+static void IGTApplyAppearance(UIWindow *w) {
+    NSString *mode = IGTString(@"appearance");
+    w.overrideUserInterfaceStyle = [mode isEqualToString:@"dark"] ? UIUserInterfaceStyleDark
+        : [mode isEqualToString:@"light"] ? UIUserInterfaceStyleLight : UIUserInterfaceStyleUnspecified;
+}
+
+static void IGTForEachWindow(void (^block)(UIWindow *)) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes)
+        if ([scene isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *)scene).windows) block(w);
+}
+
+static void IGTSet(NSString *key, id value) {
+    [NSUserDefaults.standardUserDefaults setObject:value forKey:IGTKey(key)];
+    if ([key isEqualToString:@"appearance"]) IGTForEachWindow(^(UIWindow *w) { IGTApplyAppearance(w); });
+    if ([key isEqualToString:@"appIcon"]) {
+        UIApplication *app = UIApplication.sharedApplication;
+        if (!app.supportsAlternateIcons) { IGTToast(@"This install can't change its icon"); return; }
+        [app setAlternateIconName:([value length] ? value : nil) completionHandler:^(NSError *err) {
+            if (err) dispatch_async(dispatch_get_main_queue(), ^{ IGTToast(err.localizedDescription); });
+        }];
+    }
+    [NSNotificationCenter.defaultCenter postNotificationName:IGTSettingsChangedNotification object:key];
+}
+
+#pragma mark - Screens
+
+@interface IGTChoiceController : UITableViewController
+@property (nonatomic, copy) NSString *key;
+@property (nonatomic, copy) NSArray<NSArray<NSString *> *> *rows;
+@end
+
+@implementation IGTChoiceController
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.rows.count; }
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    NSArray<NSString *> *row = self.rows[ip.row];
+    cell.textLabel.text = row[1];
+    if ([self.key isEqualToString:@"appFont"] && row[0].length) {
+        UIFontDescriptor *d = [UIFontDescriptor fontDescriptorWithFontAttributes:@{ UIFontDescriptorFamilyAttribute: row[0] }];
+        cell.textLabel.font = [UIFont fontWithDescriptor:d size:17];
+    }
+    cell.accessoryType = [row[0] isEqualToString:IGTString(self.key)] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return cell;
+}
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    IGTSet(self.key, self.rows[ip.row][0]);
+    [self.navigationController popViewControllerAnimated:YES];
+}
+@end
+
+@interface IGTSettingsController : UITableViewController
+@end
+
+@implementation IGTSettingsController
+- (instancetype)init {
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) self.title = @"IGG";
+    return self;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
+                                                                                           target:self action:@selector(done)];
+}
+- (void)done { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.tableView reloadData]; }
+
+- (NSDictionary *)itemAt:(NSIndexPath *)ip { return IGTSchema()[ip.section][@"items"][ip.row]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return IGTSchema().count; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return [IGTSchema()[s][@"items"] count]; }
+- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return IGTSchema()[s][@"title"]; }
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return IGTSchema()[s][@"footer"]; }
+
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    NSDictionary *item = [self itemAt:ip];
+    NSString *key = item[@"key"];
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+    cell.textLabel.text = item[@"title"];
+    cell.textLabel.numberOfLines = 0;
+    if (item[@"choices"]) {
+        NSString *current = IGTString(key);
+        for (NSArray *row in ((IGTChoices)item[@"choices"])()) if ([row[0] isEqualToString:current]) cell.detailTextLabel.text = row[1];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    } else if (item[@"color"]) {
+        UIColorWell *well = [[UIColorWell alloc] initWithFrame:CGRectMake(0, 0, 32, 32)];
+        well.supportsAlpha = NO;
+        well.selectedColor = IGTColorFromHex(IGTString(key));
+        __weak UIColorWell *weakWell = well;
+        [well addAction:[UIAction actionWithHandler:^(UIAction *a) {
+            NSString *hex = IGTHexFromColor(weakWell.selectedColor);
+            if (hex) IGTSet(key, hex);
+        }] forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = well;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    } else {
+        UISwitch *sw = [UISwitch new];
+        sw.on = IGTFlag(key);
+        __weak UISwitch *weakSwitch = sw;
+        [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { IGTSet(key, @(weakSwitch.isOn)); }]
+            forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = sw;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    }
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    NSDictionary *item = [self itemAt:ip];
+    if (!item[@"choices"]) return;
+    IGTChoiceController *vc = [[IGTChoiceController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    vc.title = item[@"title"];
+    vc.key = item[@"key"];
+    vc.rows = ((IGTChoices)item[@"choices"])();
+    [self.navigationController pushViewController:vc animated:YES];
+}
+@end
+
+void IGTOpenSettings(void) {
+    UIViewController *top = IGTTopViewController();
+    if (!top) return;
+    if ([top isKindOfClass:UINavigationController.class]
+        && [((UINavigationController *)top).viewControllers.firstObject isKindOfClass:IGTSettingsController.class]) return;
+    [top presentViewController:[[UINavigationController alloc] initWithRootViewController:[IGTSettingsController new]]
+                      animated:YES completion:nil];
+}
+
+#pragma mark - Startup
+
+static char kWindowGestureKey;
+
+// Appearance override, plus the 3-finger long-press fallback that works even if every hook is skipped.
+static void IGTSetUpWindow(UIWindow *w) {
+    IGTApplyAppearance(w);
+    if (objc_getAssociatedObject(w, &kWindowGestureKey)) return;
+    IGTBlockTarget *target = [IGTBlockTarget new];
+    target.block = ^(UILongPressGestureRecognizer *g) { if (g.state == UIGestureRecognizerStateBegan) IGTOpenSettings(); };
+    UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
+    press.numberOfTouchesRequired = 3;
+    press.cancelsTouchesInView = NO;
+    [w addGestureRecognizer:press];
+    objc_setAssociatedObject(w, &kWindowGestureKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+__attribute__((constructor)) static void IGTSettingsInit(void) {
+    NSMutableDictionary *defaults = [NSMutableDictionary dictionary];
+    for (NSDictionary *section in IGTSchema())
+        for (NSDictionary *item in section[@"items"]) defaults[IGTKey(item[@"key"])] = item[@"default"];
+    [NSUserDefaults.standardUserDefaults registerDefaults:defaults];
+    [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil
+                                                     queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *n) { IGTSetUpWindow(n.object); }];
+    IGTLog(@"loaded, Instagram %@", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]);
+}

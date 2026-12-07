@@ -1,0 +1,82 @@
+#import "IGT.h"
+
+@implementation IGTBlockTarget
+- (void)fire:(id)sender { self.block(sender); }
+@end
+
+// Only hook methods the class implements itself: hooking an inherited
+// UIKit method would change every screen in the app.
+BOOL IGTCanHook(Class cls, SEL sel, NSString *what) {
+    BOOL found = NO;
+    unsigned int n = 0;
+    Method *methods = cls ? class_copyMethodList(cls, &n) : NULL;
+    for (unsigned int i = 0; i < n && !found; i++) found = method_getName(methods[i]) == sel;
+    free(methods);
+    if (!found) IGTLog(@"skipping %@ hook: not in this Instagram version", what);
+    return found;
+}
+
+UIWindow *IGTKeyWindow(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        for (UIWindow *w in ((UIWindowScene *)scene).windows) if (w.isKeyWindow) return w;
+    }
+    return nil;
+}
+
+UIViewController *IGTTopViewController(void) {
+    UIViewController *vc = IGTKeyWindow().rootViewController;
+    while (vc.presentedViewController) vc = vc.presentedViewController;
+    return vc;
+}
+
+void IGTConfirm(NSString *title, NSString *action, void (^go)(void)) {
+    UIViewController *top = IGTTopViewController();
+    if (!top) { go(); return; }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:nil
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:action style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *a) { go(); }]];
+    [top presentViewController:alert animated:YES completion:nil];
+}
+
+void IGTToast(NSString *text) {
+    UIWindow *window = IGTKeyWindow();
+    if (!window) return;
+    UILabel *label = [UILabel new];
+    label.text = text;
+    label.textColor = UIColor.whiteColor;
+    label.backgroundColor = [UIColor colorWithWhite:0 alpha:0.8];
+    label.textAlignment = NSTextAlignmentCenter;
+    label.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    label.layer.cornerRadius = 10;
+    label.clipsToBounds = YES;
+    CGSize size = [label sizeThatFits:CGSizeMake(window.bounds.size.width - 64, 40)];
+    label.frame = CGRectMake(0, 0, size.width + 32, size.height + 20);
+    label.center = CGPointMake(CGRectGetMidX(window.bounds), window.safeAreaInsets.top + 40);
+    [window addSubview:label];
+    [UIView animateWithDuration:0.3 delay:2 options:0 animations:^{ label.alpha = 0; }
+                     completion:^(BOOL done) { [label removeFromSuperview]; }];
+}
+
+UIColor *IGTColorFromHex(NSString *hex) {
+    NSString *s = [hex stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"# "]];
+    unsigned int rgb = 0;
+    if (s.length != 6 || ![[NSScanner scannerWithString:s] scanHexInt:&rgb]) return nil;
+    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0
+                            blue:(rgb & 0xFF) / 255.0 alpha:1];
+}
+
+NSString *IGTHexFromColor(UIColor *color) {
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    if (![color getRed:&r green:&g blue:&b alpha:&a]) return nil;
+    auto byte = [](CGFloat v) { return (int)lround(MIN(MAX(v, 0), 1) * 255); };
+    return [NSString stringWithFormat:@"#%02X%02X%02X", byte(r), byte(g), byte(b)];
+}
+
+id IGTIvar(id obj, const char *name) {
+    Ivar iv = obj ? class_getInstanceVariable(object_getClass(obj), name) : NULL;
+    const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
+    return (type && type[0] == '@') ? object_getIvar(obj, iv) : nil;
+}

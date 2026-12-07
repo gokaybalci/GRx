@@ -1,0 +1,115 @@
+# IGG feature roadmap
+
+Features grouped by area.
+✅ = in IGG now · ➕ = can build (each with its own settings switch) · ⛔ = won't build (reason given)
+
+## Feed
+- ✅ Like confirmation (`confirmLikes`)
+- ✅ Repost confirmation (`confirmReposts`)
+- ✅ Download button on posts: photos, video, every carousel item (`downloadButton`)
+- ➕ Full action menu: repost, expand, copy caption, show post date
+- ➕ Hold media to view full screen
+- ➕ Hold comment to copy text; GIF comment actions (open, copy link or title, save); image comment actions (save, share)
+- ➕ Post any Giphy GIF as a comment; stop the "Create Avatar" pop-up on GIF tap
+- ➕ Hide comments preview; hide the full-screen button on feed reels
+- ✅ Don't autoplay videos (`disableFeedAutoplay`)
+- ➕ Start expanded videos muted
+- ➕ Open Following feed first; keep my place when I return; no refresh on home double-tap or on return from background
+- ➕ Floating (collapsing) stories bar
+- ➕ Grid feed mode (columns, cell shape, info bar, poster, stories bar, remember mode)
+- ✅ Hide sponsored posts in the home feed (`hideSponsoredFeed`)
+- ➕ Feed filtering: hide suggested posts, suggested reels, suggested users, Threads posts, stories bar, or all posts; hide by like-count range
+- ➕ Content filters: date posted, AI-labeled, paid partnerships, content type, video length, hidden words, hidden accounts
+
+## Stories
+- ➕ Action button: download, repost, expand; movable buttons; button look (blur, solid, glass)
+- ✅ Don't mark stories seen (`noStorySeen`)
+- ➕ Manual mark-seen eye button, with include/exclude lists; mark seen on reply or like; local "seen" tracking
+- ➕ Stop auto-advance; next story after like
+- ➕ Detailed time format
+- ➕ Mentions button
+- ➕ Search your own story viewers; keep your viewer lists (stories archive, top viewers, starred viewers)
+- ➕ Show quiz answer; show poll votes before voting; unblur "message to reveal" stories
+- ✅ Confirm story like (`confirmStoryLikes`)
+- ➕ Confirm emoji or avatar reaction, and reaction stickers
+- ➕ Hold the stories bar to expand profile pictures and highlight covers
+- ➕ Creation: videos as photo stickers, 30-second music, gradient text
+- ➕ Playback controls: speed, volume, skip, frame step, PiP, save frame
+- ➕ Stories filtering: sponsored, suggested users, trending, music, Meta AI and Threads cards
+- ➕ Hide story comments
+
+## Reels
+- ✅ Download: long-press the comment button (`downloadButton`)
+- ➕ Full action menu: share, repost, copy caption, show date
+- ✅ Like confirmation (`confirmReelLikes`)
+- ➕ Repost confirmation
+- ➕ Auto-advance; hold to pause; always show the progress bar; PiP when leaving
+- ➕ Playback controls (speed kept across reels, volume, skip, frame step, floating button)
+- ➕ Scroll limits; daily reel-count or time limit with break reminders and usage stats; hide the Reels tab
+- ➕ No refresh on Reels-tab tap
+- ➕ Reels filtering: sponsored, suggested users, by like count
+- ➕ Landscape player for long videos
+- ⛔ Open password-locked reels (bypasses a lock the poster set)
+
+## Messages (DMs)
+- ✅ DM read receipts off: Instagram's own Settings → Messages → Read receipts (no hook needed)
+- ➕ Mark messages seen manually per chat; seen button; send seen when I type, reply or react; leave chat after seen
+- ✅ Hide that I'm typing, all chats (`hideTyping`)
+- ➕ Typing shown only in selected chats
+- ✅ Confirm audio and video calls (`confirmCalls`)
+- ➕ Confirm double-tap like, reactions, create group, pull to refresh
+- ➕ Block incoming calls
+- ➕ Hide or lock chats (Face ID), hide from share sheet, exclude from badge; pin chats (inbox and share sheet)
+- ➕ Action button on chat media; download voice messages; send audio files as voice messages; send files; longer voice recordings
+- ➕ GIF message actions
+- ➕ Notes: copy text, download or expand note video and audio, like and reaction confirmations, custom note colors and themes
+- ✅ Chat themes: 6 presets + custom background/accent colors (`chatTheme`)
+- ➕ Chat themes: bubble colors, gradients, background images, import/export
+- ➕ Chat filters; accurate last-active date; block swipe-up into disappearing mode
+- ➕ Instants: action button, upload from gallery, disable Instants, confirmations, mark seen manually
+- ⛔ Keep unsent messages, unsent-message alerts and logs, removed-reaction alerts (keeps what others chose to delete)
+- ⛔ Allow view-once and Instants screenshots, open saved view-once media, save media in disappearing chats, auto-save view-once and Instants (defeats the sender's privacy choice)
+- ⛔ Activity tracker: watch selected people's online, typing and seen status in the background with logs and alerts (tracks other people)
+- ⛔ Call recording with auto-record (recording without consent; illegal in many places)
+
+## Profiles
+- ➕ "Follows you" status on profiles and in lists
+- ➕ Action button: download profile photo and posts, copy URL; hold to zoom profile photo
+- ➕ Follow confirmation
+- ➕ Grid info overlay (date, likes, comments, views, reposts, shares)
+- ➕ Record profiles *I* visit (local history)
+- ➕ Follow-back check on your own account (who doesn't follow you back)
+- ➕ Track your own sent follow requests (pending, accepted, rejected)
+- ⛔ Profile spoofing: fake follower counts, media or verified badge (made for fake screenshots)
+- ⛔ Watch or check tracked profiles and Media Watch auto-downloads of other accounts (monitoring and harvesting other users)
+- ⛔ Background scans of other accounts' followers or following (harvesting user data)
+
+## Interface, ads, clutter
+- ➕ Hide ads in feed, stories, explore and reels
+- ✅ Hide Explore, Reels, Create and Inbox tabs (`hideTab*`)
+- ➕ Hide Profile tab; customize the tab bar; choose the launch tab; Messages-only mode on a schedule
+- ➕ Explore: hide reels, all content, search history, suggested accounts, Discover People
+- ➕ Chats: hide Threads, Blend, call, flag and label buttons, active bar, suggestions, AI chat button, QuickSnap
+- ➕ Hide UFI buttons; hide the repost button
+- ➕ Hide in-app message, activity and other-account banners
+- ✅ Light or dark override (`appearance`); pure black in dark mode (`trueBlack`)
+- ✅ App icon switcher: Instagram's 15 built-in icons (`appIcon`)
+- ✅ App font: any installed font family, app-wide (`appFont`)
+- ➕ Your own custom icon images (needs the icons added to the IPA before signing); custom fonts in stories and chat
+
+## General and utilities
+- ➕ Download manager: quality, original-size photos, album, duplicate check, parallel downloads, retry, resume, progress button; FFmpeg re-encoding (Instagram already ships ffmpegkit)
+- ➕ Media vault: in-app storage with favorites and folders
+- ➕ Tappable links in captions; open links in an external browser; strip tracking from copied links; change the domain in copied links; detect Instagram links
+- ➕ Watch lives without joining; toggle live comments
+- ➕ Double-tap to skip; confirm scroll-to-top and pull-to-refresh
+- ➕ Allow more accounts (raise the account-switcher limit)
+- ➕ Clear cache (auto); clear app badge
+- ➕ Settings export, import, backup and reset; passcode on settings
+- ➕ Custom in-app notification style
+- ➕ Fix duplicate notifications
+- ✅ In-app settings screen (long-press Home tab, or 3-finger long-press anywhere); defaults set to the owner's preferences
+- ⛔ Block Apple Attestation, mask device identity, new device fingerprint, custom device ID (evading Instagram's integrity and ban systems, which you excluded)
+- ⛔ Fake location (spoofs location data reported to Instagram)
+- ⛔ Follow and unfollow rate limiter (exists to support follow/unfollow automation)
+- ⛔ Override Instagram's own feature flags ("Use My Flag Values")
