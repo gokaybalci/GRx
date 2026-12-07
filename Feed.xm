@@ -4,6 +4,7 @@
 @interface IGMainFeedListAdapterDataSource : NSObject @end
 @interface IGSundialFeedAdHandler : NSObject @end
 @interface IGFeedItemTextMediaAccessor : NSObject @end
+@interface IGExploreListKitDataSource : NSObject @end
 @interface IGFeedMediaPlaybackEligibility : NSObject @end
 @interface IGFeedItemMediaCell : UICollectionViewCell @end
 @interface IGSundialViewerVerticalUFI : UIView @end
@@ -41,6 +42,26 @@ static BOOL IGTHideFeedObject(id o, Class media) {
     Class media = objc_getClass("IGMedia");
     return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) {
         return !IGTHideFeedObject(o, media);
+    }]];
+}
+%end
+%end
+
+// An Explore object is a media or a grid item wrapping one (-model).
+static BOOL IGTIsSponsored(id o) {
+    if ([o respondsToSelector:@selector(isSponsored)] && [o isSponsored]) return YES;
+    if ([o respondsToSelector:@selector(sponsoredPostInfo)] && [o sponsoredPostInfo]) return YES;
+    id model = [o respondsToSelector:@selector(model)] ? [o performSelector:@selector(model)] : nil;
+    return model && model != o && IGTIsSponsored(model);
+}
+
+%group ExploreAds
+%hook IGExploreListKitDataSource
+- (NSArray *)objectsForListAdapter:(id)adapter {
+    NSArray *objects = %orig;
+    if (!IGTFlag(@"hideExploreAds") || ![objects isKindOfClass:NSArray.class]) return objects;
+    return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) {
+        return !IGTIsSponsored(o);
     }]];
 }
 %end
@@ -123,6 +144,9 @@ static BOOL IGTHideFeedObject(id o, Class media) {
 %ctor {
     if (IGTCanHook(objc_getClass("IGMainFeedListAdapterDataSource"), @selector(objectsForListAdapter:), @"feed filter"))
         %init(FeedFilter);
+    Class explore = objc_getClass("_TtC28IGExploreViewControllerSwift26IGExploreListKitDataSource");
+    if (IGTCanHook(explore, @selector(objectsForListAdapter:), @"Explore ads"))
+        %init(ExploreAds, IGExploreListKitDataSource = explore);
     if (IGTCanHook(objc_getClass("IGSundialFeedAdHandler"), @selector(_isAdsFree), @"reels ads"))
         %init(ReelsAds);
     if (IGTCanHook(objc_getClass("IGFeedItemTextMediaAccessor"), @selector(isEligibleForMetaAIContextualEntrypoint), @"Meta AI"))

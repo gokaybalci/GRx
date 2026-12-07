@@ -40,6 +40,9 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
         IGTChoices speeds = ^{
             return @[@[@"1", @"Normal"], @[@"1.25", @"1.25×"], @[@"1.5", @"1.5×"], @[@"1.75", @"1.75×"], @[@"2", @"2×"], @[@"0.75", @"0.75×"]];
         };
+        IGTChoices reelLimits = ^{
+            return @[@[@"0", @"Off"], @[@"25", @"25 a day"], @[@"50", @"50 a day"], @[@"100", @"100 a day"], @[@"200", @"200 a day"]];
+        };
         IGTChoices chatThemes = ^{
             NSMutableArray *rows = [NSMutableArray arrayWithObject:@[@"default", @"Instagram default"]];
             for (NSArray *p in IGTChatThemePresets()) [rows addObject:@[p[0], p[1]]];
@@ -73,7 +76,9 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
             @{ @"title": @"Reels",
                @"items": @[
                    @{ @"key": @"hideReelsAds", @"title": @"Hide ads", @"default": @YES },
+                   @{ @"key": @"hideExploreAds", @"title": @"Hide ads in Explore", @"default": @YES },
                    @{ @"key": @"reelsAutoAdvance", @"title": @"Play the next reel when one ends", @"default": @YES },
+                   @{ @"key": @"reelsDailyLimit", @"title": @"Daily reels limit", @"default": @"0", @"choices": reelLimits },
                    @{ @"key": @"videoSpeed", @"title": @"Video speed (restart to apply)", @"default": @"1", @"choices": speeds },
                    @{ @"key": @"confirmReelLikes", @"title": @"Confirm likes", @"default": @NO },
                ] },

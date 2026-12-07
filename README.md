@@ -23,8 +23,8 @@ deliberately not built (⛔).
 | `Tweak.xm` | Debug screen logging and confirmations (likes, reposts, reels, stories, calls) |
 | `Privacy.xm` | Story seen (with mark-seen on demand), typing indicator |
 | `Stories.xm` | Story download and mark-seen buttons, skipping sponsored stories |
-| `Feed.xm` | Feed filters, reels ads, Meta AI on posts, autoplay, downloads (feed and reels) |
-| `Reels.xm` | Reels auto-advance, video speed |
+| `Feed.xm` | Feed filters, Explore and reels ads, Meta AI on posts, autoplay, downloads (feed and reels) |
+| `Reels.xm` | Reels auto-advance, video speed, daily reels limit |
 | `Social.xm` | Copy comments, profile photo zoom, Threads notifications in Activity |
 | `Messages.xm` | Hide call and Blend buttons, open web links in Safari |
 | `Tabs.xm` | Tab hiding, Home-tab long-press |
@@ -64,6 +64,8 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 | Threads notifications | `IGActivityFeedViewController` | `objectsForListAdapter:`; rows (`IGNewsStory`) matched on class name and `notificationName`/`destination` ("barcelona"/"threads") |
 | Reels auto-advance | `_TtC30IGSundialCommonUIVideoPlayback26IGSundialVideoPlaybackView` | `videoPlayerDidLoop:` |
 | Video speed | `AVPlayer` | `setRate:`, `play` |
+| Daily reels limit | `_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI` | `configureWithMedia:interactionCountVisibilityHelper:` (counts distinct reels per day) |
+| Explore ads | `_TtC28IGExploreViewControllerSwift26IGExploreListKitDataSource` | `objectsForListAdapter:` (`isSponsored` / `sponsoredPostInfo`, or on `-model`) |
 | Copy comments | `IGCommentGroupTextCell` | `didMoveToWindow` added to this class only |
 | Profile photo zoom | `IGProfileAvatarView` (ivar `_profilePic`) | `layoutSubviews` |
 | Chat call buttons | `IGDirectThreadCallButtonsCoordinator` | `hasVideoCallButton`, `hasAudioCallButton` |

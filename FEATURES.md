@@ -53,7 +53,8 @@ Features grouped by area.
 - ✅ Video speed for all videos (`videoSpeed`)
 - ➕ Hold to pause; always show the progress bar; PiP when leaving
 - ➕ Playback controls (speed kept across reels, volume, skip, frame step, floating button)
-- ➕ Scroll limits; daily reel-count or time limit with break reminders and usage stats; hide the Reels tab
+- ✅ Daily reels limit with "watch 10 more" (`reelsDailyLimit`)
+- ➕ Scroll limits; time limit with break reminders and usage stats
 - ➕ No refresh on Reels-tab tap
 - ✅ Hide reels ads (`hideReelsAds`)
 - ➕ Reels filtering: suggested users, by like count
@@ -95,7 +96,7 @@ Features grouped by area.
 - ⛔ Background scans of other accounts' followers or following (harvesting user data)
 
 ## Interface, ads, clutter
-- ➕ Hide ads in feed, stories, explore and reels
+- ✅ Hide ads in feed, stories, Explore and reels (`hideSponsoredFeed`, `hideStoryAds`, `hideExploreAds`, `hideReelsAds`)
 - ✅ Hide Explore, Reels, Create and Inbox tabs (`hideTab*`)
 - ➕ Hide Profile tab; customize the tab bar; choose the launch tab; Messages-only mode on a schedule
 - ➕ Explore: hide reels, all content, search history, suggested accounts, Discover People
