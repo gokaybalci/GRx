@@ -34,7 +34,8 @@ deliberately not built (⛔).
 | `ChatThemes.xm` | Chat theme recoloring |
 | `Downloader.mm` | Saves an `IGMedia` (every carousel item) to Photos |
 | `Follows.xm` | Unfollower tracker (passive scans of your own Followers/Following lists) and its report |
-| `Keychain.mm` | Keychain fix for sideloading (drops Meta's access group via dyld interposing) |
+| `Keychain.mm`, `Rebind.mm` | Keychain fix for sideloading: drops Meta's access group; installed by dyld interposing and by rewriting Instagram's symbol slots |
+| `Session.xm` | App-group fix: a private folder when the stripped app-group container is nil |
 | `Helpers.mm`, `IGT.h` | Shared helpers and declarations |
 | `tools/objc_dump.py` | Lists ObjC classes, methods, category methods and ivars in an Instagram build (handles chained fixups, which `llvm-objdump` does not) |
 

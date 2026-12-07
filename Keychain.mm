@@ -1,7 +1,8 @@
 // Keychain fix for sideloading: Instagram saves its login with Meta's keychain access group, which a
 // re-signed app isn't entitled to, so the save fails and you're logged out on every launch.
 // Dropping kSecAttrAccessGroup stores items in this app's own default group instead.
-// Installed with dyld interposing (__DATA,__interpose): no hooking library needed.
+// Installed twice on purpose: dyld interposing (__DATA,__interpose), which iOS honors only for some
+// signing setups, and IGTRebindSymbols, which rewrites Instagram's own call slots and works regardless.
 #import "IGT.h"
 #import <Security/Security.h>
 
@@ -48,6 +49,16 @@ static OSStatus IGTSecItemDelete(CFDictionaryRef query) {
     OSStatus status = SecItemDelete(fixed ?: query);
     if (fixed) CFRelease(fixed);
     return status;
+}
+
+__attribute__((constructor)) static void IGTKeychainInit(void) {
+    static const IGTRebinding rebindings[] = {
+        { "SecItemAdd", (void *)IGTSecItemAdd },
+        { "SecItemCopyMatching", (void *)IGTSecItemCopyMatching },
+        { "SecItemUpdate", (void *)IGTSecItemUpdate },
+        { "SecItemDelete", (void *)IGTSecItemDelete },
+    };
+    IGTRebindSymbols(rebindings, 4);
 }
 
 // dyld rebinds every other image's calls to these functions; calls from this file still reach the originals.

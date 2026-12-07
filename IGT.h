@@ -51,6 +51,10 @@ void IGTMarkCurrentStorySeen(BOOL quiet);
 // Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items).
 void IGTDownloadMedia(id media);
 
+// Redirect C function calls by symbol name in every image but IGG's (Rebind.mm).
+typedef struct { const char *name; void *replacement; } IGTRebinding;
+void IGTRebindSymbols(const IGTRebinding *rebindings, int count);
+
 // Unfollower tracker (Follows.xm)
 void IGTShowFollowReport(UINavigationController *nav);
 void IGTResetFollowData(void);
