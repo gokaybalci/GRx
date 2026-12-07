@@ -130,7 +130,6 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                @"items": @[
                    @{ @"key": @"hideBetaNag", @"title": @"Hide the TestFlight update screen", @"default": @YES },
                    @{ @"key": @"keychainFix", @"title": @"Keep me logged in (keychain + app group fix)", @"default": @YES },
-                   @{ @"key": @"autoLogin", @"title": @"Press Continue on the login screen for me", @"default": @YES },
                    @{ @"key": @"launchBanner", @"title": @"Show the IGG banner at launch", @"default": @NO },
                    @{ @"key": @"debugLogging", @"title": @"Log screen changes and feed item types", @"default": @NO },
                    @{ @"key": @"shareLog", @"title": @"Share log", @"action": @YES },
