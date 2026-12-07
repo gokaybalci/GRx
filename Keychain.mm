@@ -1,12 +1,15 @@
 // Keychain fix for sideloading: Instagram saves its login with Meta's keychain access group, which a
 // re-signed app isn't entitled to, so the save fails and you're logged out on every launch.
-// Dropping kSecAttrAccessGroup stores items in this app's own default group instead.
+// Saves go to the same group name under our team prefix ("TEAM.*" in keychain-access-groups allows any
+// of them), so the notification extension can read the login too; without that wildcard, or when the
+// save is refused, the group is dropped and the item lands in this app's own default group.
+// Reads, updates and deletes drop the group, so they search every group we may use, old items included.
 // Installed twice on purpose: dyld interposing (__DATA,__interpose), which iOS honors only for some
 // signing setups, and IGTRebindSymbols, which rewrites Instagram's own call slots and works regardless.
 #import "IGT.h"
 #import <Security/Security.h>
 
-static BOOL IGTKeychainFixOn(void) {
+BOOL IGTKeychainFixOn(void) {
     // Read directly (not IGTFlag): keychain calls can come before settings register their defaults.
     id v = [NSUserDefaults.standardUserDefaults objectForKey:@"igg.keychainFix"];
     return v ? [v boolValue] : YES;
@@ -38,9 +41,37 @@ static OSStatus IGTNote(const char *op, OSStatus status) {
     return status;
 }
 
+// "9G6LPS6FP9." from a "9G6LPS6FP9.*" keychain entitlement, or nil.
+static NSString *IGTKeychainPrefix(void) {
+    static NSString *prefix;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        id groups = IGTEntitlement(@"keychain-access-groups");
+        for (NSString *g in [groups isKindOfClass:NSArray.class] ? groups : @[])
+            if ([g isKindOfClass:NSString.class] && [g hasSuffix:@".*"]) { prefix = [g substringToIndex:g.length - 1]; break; }
+    });
+    return prefix;
+}
+
+// Copy of `dict` with its access group moved under our team prefix (+1), or NULL.
+static CFDictionaryRef IGTSharedGroup(CFDictionaryRef dict) {
+    if (!dict || !IGTKeychainFixOn() || !IGTKeychainPrefix()) return NULL;
+    NSString *group = (__bridge NSString *)CFDictionaryGetValue(dict, kSecAttrAccessGroup);
+    NSRange dot = [group isKindOfClass:NSString.class] ? [group rangeOfString:@"."] : NSMakeRange(NSNotFound, 0);
+    if (dot.location == NSNotFound) return NULL;
+    NSString *ours = [IGTKeychainPrefix() stringByAppendingString:[group substringFromIndex:NSMaxRange(dot)]];
+    CFMutableDictionaryRef copy = CFDictionaryCreateMutableCopy(kCFAllocatorDefault, 0, dict);
+    CFDictionarySetValue(copy, kSecAttrAccessGroup, (__bridge CFStringRef)ours);
+    return copy;
+}
+
 static OSStatus IGTSecItemAdd(CFDictionaryRef attributes, CFTypeRef *result) {
+    CFDictionaryRef shared = IGTSharedGroup(attributes);
+    OSStatus status = shared ? SecItemAdd(shared, result) : errSecMissingEntitlement;
+    if (shared) CFRelease(shared);
+    if (status != errSecMissingEntitlement) return IGTNote("add", status);
     CFDictionaryRef fixed = IGTStripGroup(attributes);
-    OSStatus status = IGTNote("add", SecItemAdd(fixed ?: attributes, result));
+    status = IGTNote("add", SecItemAdd(fixed ?: attributes, result));
     if (fixed) CFRelease(fixed);
     return status;
 }
@@ -67,21 +98,13 @@ static OSStatus IGTSecItemDelete(CFDictionaryRef query) {
     return status;
 }
 
-// Public in macOS Security, exported (but without headers) on iOS.
-typedef struct __SecTask *SecTaskRef;
-extern "C" SecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
-extern "C" CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
-
 // Log what the re-signed app may share with its extensions (notifications need a shared keychain group or app group).
 static void IGTLogSigning(void) {
-    SecTaskRef task = SecTaskCreateFromSelf(kCFAllocatorDefault);
-    if (!task) return;
     NSMutableArray *parts = [NSMutableArray array];
     for (NSString *key in @[ @"application-identifier", @"keychain-access-groups", @"com.apple.security.application-groups" ]) {
-        id value = CFBridgingRelease(SecTaskCopyValueForEntitlement(task, (__bridge CFStringRef)key, NULL));
+        id value = IGTEntitlement(key);
         [parts addObject:[NSString stringWithFormat:@"%@=%@", key, [value isKindOfClass:NSArray.class] ? [value componentsJoinedByString:@","] : value]];
     }
-    CFRelease(task);
     IGTLog(@"signing: %@", [parts componentsJoinedByString:@" "]);
 }
 

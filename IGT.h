@@ -2,10 +2,18 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
-// Logs to the device console and to IGG.log in the app's Documents (Settings › Debug › Share log).
+// Logs to the device console and to IGG.log, in the shared app group when signing grants one, so the
+// notification extension's lines show up too (Settings › Debug › Share log).
 void IGTLogLine(NSString *line);
 NSURL *IGTLogFileURL(void);
 #define IGTLog(fmt, ...) IGTLogLine([NSString stringWithFormat:fmt, ##__VA_ARGS__])
+
+// Signing and storage (Helpers.mm, Keychain.mm). IGG also loads into Instagram's notification extension,
+// where only the storage fixes run.
+id IGTEntitlement(NSString *key);
+BOOL IGTIsExtension(void);
+NSString *IGTSharedAppGroup(void); // first signed app group, shared by the app and its extensions; nil if none
+BOOL IGTKeychainFixOn(void);       // "Keep me logged in"; true until set, also in the extension
 
 // Settings (Settings.mm). Stored on the device in NSUserDefaults; defaults live in the schema there.
 BOOL IGTFlag(NSString *key);

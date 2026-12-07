@@ -172,8 +172,8 @@ Feather checklist:
 - [ ] The device's UDID is in the profile
 - [ ] Bundle ID matches the profile's App ID (a wildcard profile is easiest); keep it different from
       the App Store Instagram if both are installed
-- [ ] Remove app extensions (`PlugIns/*.appex`), or give each a matching App ID
-- [ ] Push notifications and some keychain groups won't work with a stripped profile; that's expected
+- [ ] Keep `InstagramNotificationExtension.appex` and sign it with the same app group as the app: IGG
+      moves Instagram's shared data into that group so notifications show the message, not "Missed updates"
 - [ ] Logs: in IGG settings, Debug › **Share log** sends `IGG.log` from the phone (AirDrop, Notes…).
   With a USB cable instead:
   ```bash

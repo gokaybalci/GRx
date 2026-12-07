@@ -208,6 +208,7 @@ static void IGTUpdateReelPill(UIView *ufi) {
 %end
 
 %ctor {
+    if (IGTIsExtension()) return;
     if (IGTCanHook(objc_getClass("IGMainFeedListAdapterDataSource"), @selector(objectsForListAdapter:), @"feed filter"))
         %init(FeedFilter);
     Class explore = objc_getClass("_TtC28IGExploreViewControllerSwift26IGExploreListKitDataSource");

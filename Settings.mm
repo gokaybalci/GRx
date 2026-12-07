@@ -399,6 +399,7 @@ static void IGTSetUpWindow(UIWindow *w) {
 }
 
 __attribute__((constructor)) static void IGTSettingsInit(void) {
+    if (IGTIsExtension()) { IGTLog(@"loaded, IGG %s", IGG_VERSION); return; }
     NSMutableDictionary *defaults = [NSMutableDictionary dictionary];
     for (NSDictionary *section in IGTSchema())
         for (NSDictionary *item in section[@"items"]) if (item[@"default"]) defaults[IGTKey(item[@"key"])] = item[@"default"];

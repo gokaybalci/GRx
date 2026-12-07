@@ -45,6 +45,7 @@
 %end
 
 %ctor {
+    if (IGTIsExtension()) return;
     Class calls = objc_getClass("IGDirectThreadCallButtonsCoordinator");
     if (IGTCanHook(calls, @selector(hasVideoCallButton), @"hide call buttons")
         && IGTCanHook(calls, @selector(hasAudioCallButton), @"hide call buttons")) %init(CallButtons);

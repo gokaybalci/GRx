@@ -52,5 +52,6 @@ static NSDictionary<NSString *, NSString *> *IGTTabFlags(void) {
 %end
 
 %ctor {
+    if (IGTIsExtension()) return;
     if (IGTCanHook(objc_getClass("IGTabBar"), @selector(layoutSubviews), @"tab hiding")) %init(TabBar);
 }

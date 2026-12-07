@@ -2,18 +2,34 @@
 // container and shared settings (used by the app and its extensions) stop persisting: the folder comes
 // back nil, and writes to a "group.…" NSUserDefaults suite are dropped. Instagram keeps which account
 // is signed in there, so it shows the "Continue as …" screen on every launch. Redirect both into the
-// app's own container.
+// app group the signing does grant, which the notification extension shares (it needs the login to
+// show message text); with no group granted, into the app's own container.
 #import "IGT.h"
 
 %group AppGroups
 %hook NSFileManager
 - (NSURL *)containerURLForSecurityApplicationGroupIdentifier:(NSString *)group {
     NSURL *url = %orig;
-    if (url || !group.length || !IGTFlag(@"keychainFix")) return url;
+    NSString *shared = IGTSharedAppGroup();
+    if (url || !group.length || [group isEqualToString:shared] || !IGTKeychainFixOn()) return url;
     NSURL *library = [self URLsForDirectory:NSLibraryDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *fallback = [[library URLByAppendingPathComponent:@"IGG-AppGroups" isDirectory:YES]
-                       URLByAppendingPathComponent:group isDirectory:YES];
+    NSURL *appOnly = [[library URLByAppendingPathComponent:@"IGG-AppGroups" isDirectory:YES]
+                      URLByAppendingPathComponent:group isDirectory:YES];
+    NSURL *base = shared ? %orig(shared) : nil;
+    NSURL *fallback = base ? [[base URLByAppendingPathComponent:@"IGG-AppGroups" isDirectory:YES]
+                              URLByAppendingPathComponent:group isDirectory:YES] : appOnly;
     [self createDirectoryAtURL:fallback withIntermediateDirectories:YES attributes:nil error:nil];
+    // Before 0.7.17 this lived in the app's own container; move it over (item by item, in case the
+    // extension already started the shared folder) so the login stays.
+    if (base && [self fileExistsAtPath:appOnly.path]) {
+        for (NSString *name in [self contentsOfDirectoryAtPath:appOnly.path error:nil]) {
+            NSURL *to = [fallback URLByAppendingPathComponent:name];
+            NSError *err;
+            if (![self fileExistsAtPath:to.path] && ![self moveItemAtURL:[appOnly URLByAppendingPathComponent:name] toURL:to error:&err])
+                IGTLog(@"app group move failed: %@", err);
+        }
+        [self removeItemAtURL:appOnly error:nil];
+    }
     static dispatch_once_t once;
     dispatch_once(&once, ^{ IGTLog(@"app group fix active (%@)", group); });
     return fallback;
@@ -24,14 +40,25 @@
 %group GroupDefaults
 %hook NSUserDefaults
 - (instancetype)initWithSuiteName:(NSString *)suite {
-    if (![suite hasPrefix:@"group."] || !IGTFlag(@"keychainFix")) return %orig;
+    NSString *shared = IGTSharedAppGroup();
+    if (![suite hasPrefix:@"group."] || [suite isEqualToString:shared] || !IGTKeychainFixOn()) return %orig;
     // A plain (non-group) suite lives in the app's own Library/Preferences, which always persists.
     static NSMutableSet *logged;
     if (!logged) logged = [NSMutableSet set];
     @synchronized (logged) {
         if (![logged containsObject:suite]) { [logged addObject:suite]; IGTLog(@"app group defaults redirected (%@)", suite); }
     }
-    return %orig([@"igg." stringByAppendingString:suite]);
+    NSString *appOnly = [@"igg." stringByAppendingString:suite];
+    if (!shared) return %orig(appOnly);
+    // shortcut: every Instagram group suite shares one domain; split it if their keys ever collide.
+    NSUserDefaults *d = %orig(shared);
+    NSString *migrated = [@"igg.migrated." stringByAppendingString:suite];
+    if (d && !IGTIsExtension() && ![d boolForKey:migrated]) { // copy what was kept app-only before 0.7.17
+        NSDictionary *old = [NSUserDefaults.standardUserDefaults persistentDomainForName:appOnly];
+        for (NSString *key in old) if (![d objectForKey:key]) [d setObject:old[key] forKey:key];
+        [d setBool:YES forKey:migrated];
+    }
+    return d;
 }
 %end
 %end
@@ -82,6 +109,11 @@ static BOOL IGTIsNudge(UIViewController *vc) {
 %end
 
 %ctor {
+    if (IGTCanHook(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:), @"app group fix"))
+        %init(AppGroups);
+    if (IGTCanHook(NSUserDefaults.class, @selector(initWithSuiteName:), @"app group defaults"))
+        %init(GroupDefaults);
+    if (IGTIsExtension()) return;
     Class nudge = objc_getClass("_TtC29IGCoreRootTestFlightNagPlugin35TestFlightUpdateNudgeViewController");
     if (IGTCanHook(nudge, @selector(viewDidAppear:), @"hide beta update screen")
         && IGTCanHook(nudge, @selector(viewDidLoad), @"hide beta update screen")) {
@@ -89,8 +121,4 @@ static BOOL IGTIsNudge(UIViewController *vc) {
         %init(BetaNag, IGTestFlightNudge = nudge);
         %init(BetaNagPresent);
     }
-    if (IGTCanHook(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:), @"app group fix"))
-        %init(AppGroups);
-    if (IGTCanHook(NSUserDefaults.class, @selector(initWithSuiteName:), @"app group defaults"))
-        %init(GroupDefaults);
 }

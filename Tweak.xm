@@ -91,6 +91,7 @@
 %end
 
 %ctor {
+    if (IGTIsExtension()) return;
     Class feed = objc_getClass("_TtC14IGHomeMainFeed28IGHomeMainFeedViewController"); // Swift class
     if (IGTCanHook(feed, @selector(viewDidAppear:), @"feed")) %init(Feed, IGHomeMainFeedViewController = feed);
     if (IGTCanHook(objc_getClass("IGTabBarController"), @selector(tabBar:didInternallySelectItemAtIndex:), @"tab bar")) %init(Tabs);

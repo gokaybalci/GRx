@@ -2,12 +2,40 @@
 
 static const unsigned long long kMaxLogBytes = 512 * 1024;
 
+// Public in macOS Security, exported (but without headers) on iOS.
+typedef struct __SecTask *SecTaskRef;
+extern "C" SecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
+extern "C" CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
+
+id IGTEntitlement(NSString *key) {
+    SecTaskRef task = SecTaskCreateFromSelf(kCFAllocatorDefault);
+    if (!task) return nil;
+    id value = CFBridgingRelease(SecTaskCopyValueForEntitlement(task, (__bridge CFStringRef)key, NULL));
+    CFRelease(task);
+    return value;
+}
+
+BOOL IGTIsExtension(void) { return [NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]; }
+
+NSString *IGTSharedAppGroup(void) {
+    static NSString *group;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        id groups = IGTEntitlement(@"com.apple.security.application-groups");
+        group = [groups isKindOfClass:NSArray.class] ? [groups firstObject] : nil;
+    });
+    return group;
+}
+
 NSURL *IGTLogFileURL(void) {
-    NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-    return [docs URLByAppendingPathComponent:@"IGG.log"];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *dir = IGTSharedAppGroup() ? [fm containerURLForSecurityApplicationGroupIdentifier:IGTSharedAppGroup()] : nil;
+    dir = dir ?: [fm URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    return [dir URLByAppendingPathComponent:@"IGG.log"];
 }
 
 void IGTLogLine(NSString *line) {
+    if (IGTIsExtension()) line = [@"[notification extension] " stringByAppendingString:line];
     NSLog(@"[IGG] %@", line);
     static dispatch_queue_t queue;
     static NSDateFormatter *stamp;

@@ -43,6 +43,7 @@ void IGTMarkCurrentStorySeen(BOOL quiet) {
 %end
 
 %ctor {
+    if (IGTIsExtension()) return;
     Class seen = objc_getClass("_TtC27IGStoryItemSeenStateHandler27IGStoryItemSeenStateHandler");
     if (IGTCanHook(seen, @selector(markItemAsSeen), @"story seen"))
         %init(StorySeen, IGStoryItemSeenStateHandler = seen);

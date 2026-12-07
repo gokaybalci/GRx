@@ -46,7 +46,8 @@ feature will switch itself off until the hook is fixed.
 python3 -I tools/build_ipa.py DECRYPTED-Instagram.ipa .theos/obj/IGG.dylib dist/Instagram_458.0.0_IGG_0.7.6.ipa
 ```
 - What it does: unzips the IPA, copies `IGG.dylib` into `Payload/Instagram.app/Frameworks/`, adds one
-  line to Instagram's main binary telling it to load `@rpath/IGG.dylib` at launch, then zips it again.
+  line to Instagram's main binary and to its notification extension telling them to load
+  `@rpath/IGG.dylib` at launch, then zips it again.
 - Name the output `Instagram_<instagram version>_IGG_<igg version>.ipa`. The server reads the versions
   from the name.
 - Always start from a **clean** decrypted IPA, never from one of the `dist/` outputs. If the IPA you

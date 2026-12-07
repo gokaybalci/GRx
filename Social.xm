@@ -225,6 +225,7 @@ static BOOL IGTIsThreadsItem(id o) {
 %end
 
 %ctor {
+    if (IGTIsExtension()) return;
     if (IGTCanHook(objc_getClass("IGActivityFeedViewController"), @selector(objectsForListAdapter:), @"Threads notifications"))
         %init(Activity);
     Class profileNav = objc_getClass("_TtC19IGProfileNavigation34IGProfileNavigationItemsController");

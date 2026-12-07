@@ -270,6 +270,7 @@ void IGTShowFollowReport(UINavigationController *nav) {
 }
 
 %ctor {
+    if (IGTIsExtension()) return;
     // First check about half a minute after Instagram opens or comes back, once a day.
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil
                                                      queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {

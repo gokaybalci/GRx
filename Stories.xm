@@ -90,6 +90,7 @@ static void IGTUpdateStoryButtons(UIViewController *vc) {
 %end
 
 %ctor {
+    if (IGTIsExtension()) return;
     Class viewer = objc_getClass("IGStoryViewerViewController");
     if (IGTCanHook(viewer, @selector(viewDidAppear:), @"story buttons")
         && IGTCanHook(viewer, @selector(updateFocusedModelItem:), @"story ads")

@@ -117,6 +117,7 @@ static void IGTShowLimitReached(void) {
 %end
 
 %ctor {
+    if (IGTIsExtension()) return;
     Class playback = objc_getClass("_TtC30IGSundialCommonUIVideoPlayback26IGSundialVideoPlaybackView");
     if (IGTCanHook(playback, @selector(videoPlayerDidLoop:), @"reels auto-advance"))
         %init(AutoAdvance, IGSundialVideoPlaybackView = playback);

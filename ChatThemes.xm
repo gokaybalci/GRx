@@ -164,6 +164,7 @@ static void IGTPaintChat(UIViewController *vc) {
 %end
 
 %ctor {
+    if (IGTIsExtension()) return;
     if (IGTCanHook(objc_getClass("IGDirectThreadViewController"), @selector(viewDidLayoutSubviews), @"chat theme paint"))
         %init(ChatPaint);
     Class provider = objc_getClass("IGDirectThreadThemeProvider");
