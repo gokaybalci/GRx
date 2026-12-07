@@ -13,6 +13,15 @@ static id IGTStoryMedia(id item) {
     return [item respondsToSelector:@selector(media)] ? [item media] : nil;
 }
 
+// 458 story ads may be wrapper types (like feed's IGAdItem) without isSponsored; also check sponsoredPostInfo and the class name.
+static BOOL IGTStoryIsAd(id o) {
+    if (!o) return NO;
+    if ([o respondsToSelector:@selector(isSponsored)] && [o isSponsored]) return YES;
+    if ([o respondsToSelector:@selector(sponsoredPostInfo)] && [o sponsoredPostInfo]) return YES;
+    NSString *name = NSStringFromClass([o class]);
+    return [name rangeOfString:@"AdItem"].location != NSNotFound || [name rangeOfString:@"Sponsored"].location != NSNotFound;
+}
+
 static UIButton *IGTStoryButton(NSString *symbol, NSString *label, void (^tap)(void)) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *a) { tap(); }]];
     [b setImage:[UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:22]]
@@ -66,8 +75,11 @@ static void IGTUpdateStoryButtons(UIViewController *vc) {
     %orig;
     if (!IGTFlag(@"hideStoryAds")) return;
     id media = IGTStoryMedia(item);
-    BOOL sponsored = ([item respondsToSelector:@selector(isSponsored)] && [item isSponsored])
-                  || ([media respondsToSelector:@selector(isSponsored)] && [media isSponsored]);
+    BOOL sponsored = IGTStoryIsAd(item) || IGTStoryIsAd(media);
+    static NSMutableSet *logged;
+    if (!logged) logged = [NSMutableSet set];
+    NSString *type = [NSString stringWithFormat:@"%@/%@", [item class], [media class]];
+    if (![logged containsObject:type]) { [logged addObject:type]; IGTLog(@"story item type: %@%@", type, sponsored ? @" (ad)" : @""); }
     if (!sponsored || ![self respondsToSelector:@selector(advancePastLastItemWithNavigationAction:)]) return;
     IGTLog(@"skipping sponsored story");
     __weak id weakSelf = self;

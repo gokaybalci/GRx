@@ -1,5 +1,6 @@
 // Feed clutter, ads, Meta AI, autoplay and downloads (feed posts and reels).
 #import "IGT.h"
+#import <objc/message.h>
 
 @interface IGMainFeedListAdapterDataSource : NSObject @end
 @interface IGSundialFeedAdHandler : NSObject @end
@@ -112,16 +113,29 @@ static BOOL IGTHideFeedObject(id o) {
 %end
 %end
 
-// 458 hands the UFI only a GraphQL fragment (no video URLs); a view in the reel's overlay
-// (IGVideoPlayerOverlayContainerView) exposes the full media. Look up through ancestors and their children.
+// 458 hands the UFI only a GraphQL fragment (no video URLs). Search the reel's cell for a view whose
+// -media has a video/photo, or whose -video is an IGVideo (the view then stands in for the media).
+static id IGTObjGetter(id o, SEL sel) {
+    if (![o respondsToSelector:sel] || [o methodSignatureForSelector:sel].methodReturnType[0] != '@') return nil;
+    return ((id (*)(id, SEL))objc_msgSend)(o, sel);
+}
+
+static id IGTFindReelMedia(UIView *v, NSMutableArray *seen) {
+    id m = IGTObjGetter(v, @selector(media)), vid = IGTObjGetter(v, @selector(video));
+    if (m || vid) [seen addObject:[NSString stringWithFormat:@"%@(media=%@ video=%@)", [v class], [m class], [vid class]]];
+    if ([m respondsToSelector:@selector(video)] || [m respondsToSelector:@selector(photo)]) return m;
+    if ([vid respondsToSelector:@selector(videoVersions)] || [vid respondsToSelector:@selector(videoURLForCurrentNetworkConditions)]) return v;
+    for (UIView *s in v.subviews) if ((m = IGTFindReelMedia(s, seen))) return m;
+    return nil;
+}
+
 static id IGTReelMedia(UIView *ufi) {
-    for (UIView *v = ufi.superview; v; v = v.superview) {
-        for (UIView *s in [@[v] arrayByAddingObjectsFromArray:v.subviews]) {
-            if (![s respondsToSelector:@selector(media)] || [s methodSignatureForSelector:@selector(media)].methodReturnType[0] != '@') continue;
-            id m = [(id<IGTMediaLike>)s media];
-            if ([m respondsToSelector:@selector(video)] || [m respondsToSelector:@selector(photo)]) return m;
-        }
-    }
+    UIView *root = ufi;
+    while (root.superview && ![root isKindOfClass:UICollectionViewCell.class]) root = root.superview;
+    NSMutableArray *seen = [NSMutableArray array];
+    id m = IGTFindReelMedia(root, seen);
+    if (m) return m;
+    IGTLog(@"reel media not found under %@; candidates: %@", [root class], seen.count ? [seen componentsJoinedByString:@", "] : @"none");
     return objc_getAssociatedObject(ufi, &kReelMediaKey);
 }
 
