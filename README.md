@@ -123,6 +123,14 @@ make clean package FINALPACKAGE=1
 gh release create v$(grep -oP '^Version: \K.*' control) .theos/obj/IGG.dylib packages/*_$(grep -oP '^Version: \K.*' control)_*.deb --title "IGG $(grep -oP '^Version: \K.*' control)"
 ```
 
+## Check a new Instagram version
+
+```bash
+python3 -I tools/check_hooks.py Instagram-new.ipa
+```
+Lists every IGG hook as `ok`, `MISSING` (renamed or removed in that version: find the new name with
+`tools/objc_dump.py`) or `system`. Run it before building an IPA for a new Instagram release.
+
 ## Build a Feather-ready IPA
 
 ```bash
