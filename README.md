@@ -96,6 +96,26 @@ Output: `.theos/obj/IGG.dylib` and a `.deb` in `packages/`. Check it doesn't lin
 llvm-otool -L .theos/obj/IGG.dylib
 ```
 
+## Build a Feather-ready IPA
+
+```bash
+python3 -I tools/build_ipa.py Instagram-decrypted.ipa .theos/obj/IGG.dylib dist/Instagram_IGG.ipa
+```
+It copies `IGG.dylib` into `Frameworks/` and adds `LC_LOAD_DYLIB @rpath/IGG.dylib` to the main
+binary. If the input IPA already carries another tweak, add `--strip <name>` to remove that tweak's
+load commands, files, extensions, icons and URL schemes first. The output is unsigned; Feather signs it.
+
+## Updates through a Feather source
+
+```bash
+python3 -I tools/make_source.py dist/Instagram_IGG.ipa https://YOUR-HOST/SECRET-PATH/Instagram_IGG.ipa dist/source.json
+```
+Upload the IPA and `source.json` to the same private place, then in Feather: Sources › Add, paste the
+`source.json` URL. Each new build (new Instagram or IGG version) changes the source's version string,
+and Feather offers the update. Host both somewhere only you can reach (your own server under an
+unguessable path, or a private storage link): anyone with the link can download the IPA, so don't
+put them in a public GitHub repo.
+
 ## Inject and sign
 
 Use a **clean decrypted IPA**. Don't inject into an IPA that already has another tweak injected: its
