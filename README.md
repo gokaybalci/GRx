@@ -31,6 +31,7 @@ deliberately not built (⛔).
 | `Messages.xm` | Hide call and Blend buttons, open web links in Safari |
 | `Tabs.xm` | Tab hiding, Home-tab long-press |
 | `Appearance.xm` | App font, pure black |
+| `Fonts.mm` | Fonts page: your server's fonts (`IGG_FONT_SERVER` at build time) and Google Fonts; downloads into Library/IGG-Fonts, registered with CoreText at launch |
 | `ChatThemes.xm` | Chat theme recoloring |
 | `Downloader.mm` | Saves an `IGMedia` (every carousel item) to Photos |
 | `Follows.xm` | Unfollower tracker (passive scans of your own Followers/Following lists) and its report |
@@ -47,7 +48,8 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 - Bundle ID `com.burbn.instagram`, `MinimumOSVersion` 16.3, arm64, `cryptid 0` (decrypted)
 - Most model and UI code (`IGMedia`, `IGPhoto`, `IGVideo`, `IGTabBar`…) lives in
   `Frameworks/FBSharedFramework.framework`, not the main binary.
-- Instagram ships 15 alternate app icons (`CFBundleAlternateIcons`), which the icon switcher uses.
+- Instagram ships its own alternate app icons (`CFBundleAlternateIcons`). `build_ipa.py` deletes them and
+  installs IGG's ten from `icons/` (drawn by `tools/make_icons.py`); the icon switcher lists whatever is there.
 - Networking runs on Meta's Tigon stack and MQTT. IGG never touches it.
 
 ## Hook map

@@ -107,9 +107,10 @@ Features grouped by area.
 - ➕ Hide UFI buttons; hide the repost button
 - ➕ Hide in-app message, activity and other-account banners
 - ✅ Light or dark override (`appearance`); pure black in dark mode (`trueBlack`)
-- ✅ App icon switcher: Instagram's 15 built-in icons (`appIcon`)
+- ✅ App icon switcher: ten IGG icons that replace Instagram's (`appIcon`; `icons/`, `tools/make_icons.py`)
 - ✅ App font: any installed font family, app-wide (`appFont`)
-- ➕ Your own custom icon images (needs the icons added to the IPA before signing); custom fonts in stories and chat
+- ✅ Get more fonts: your server's fonts, then Google Fonts; browse by category (Sans, Serif, Display, Handwriting, Mono), download, use as app font; swipe to delete (`googleFonts`)
+- ➕ Custom fonts in stories and chat
 
 ## General and utilities
 - ➕ Download manager: quality, original-size photos, album, duplicate check, parallel downloads, retry, resume, progress button; FFmpeg re-encoding (Instagram already ships ffmpegkit)

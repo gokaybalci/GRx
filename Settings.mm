@@ -61,6 +61,7 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                    @{ @"key": @"appearance", @"title": @"Light or dark", @"default": @"system", @"choices": appearance },
                    @{ @"key": @"trueBlack", @"title": @"Pure black in dark mode", @"default": @YES },
                    @{ @"key": @"appFont", @"title": @"App font", @"default": @"", @"choices": fonts },
+                   @{ @"key": @"googleFonts", @"title": @"Get more fonts", @"action": @YES },
                    @{ @"key": @"appIcon", @"title": @"App icon", @"default": @"", @"choices": icons },
                    @{ @"key": @"chatTheme", @"title": @"Chat theme", @"default": @"default", @"choices": chatThemes },
                    @{ @"key": @"chatThemeBackground", @"title": @"Custom theme background", @"default": @"#101828", @"color": @YES },
@@ -179,7 +180,7 @@ static void IGTForEachWindow(void (^block)(UIWindow *)) {
         if ([scene isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *)scene).windows) block(w);
 }
 
-static void IGTSet(NSString *key, id value) {
+void IGTSet(NSString *key, id value) {
     [NSUserDefaults.standardUserDefaults setObject:value forKey:IGTKey(key)];
     if ([key isEqualToString:@"appearance"]) IGTForEachWindow(^(UIWindow *w) { IGTApplyAppearance(w); });
     if ([key isEqualToString:@"appIcon"]) {
@@ -313,6 +314,10 @@ static void IGTSet(NSString *key, id value) {
         NSData *data = [NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListXMLFormat_v1_0 options:0 error:&err];
         if (![data writeToURL:url options:NSDataWritingAtomic error:&err]) { IGTToast(err.localizedDescription); return; }
         [self presentViewController:[[UIDocumentPickerViewController alloc] initForExportingURLs:@[url] asCopy:YES] animated:YES completion:nil];
+        return;
+    }
+    if ([item[@"key"] isEqualToString:@"googleFonts"]) {
+        [self.navigationController pushViewController:IGTGoogleFontsViewController() animated:YES];
         return;
     }
     if ([item[@"key"] isEqualToString:@"followReport"]) { IGTShowFollowReport(self.navigationController); return; }

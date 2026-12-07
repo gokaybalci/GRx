@@ -28,9 +28,11 @@ version changes.
 
 ### 2. Build the tweak
 ```bash
-THEOS=~/theos make clean package FINALPACKAGE=1
+IGG_FONT_SERVER=https://igg.gokay.homes/<TOKEN> THEOS=~/theos make clean package FINALPACKAGE=1
 ```
 Output: `.theos/obj/IGG.dylib` (this is what goes into the IPA) and a `.deb` in `packages/`.
+`IGG_FONT_SERVER` (the server's token URL, see `igg-repo`) puts your server's fonts at the top of
+Settings › Get more fonts. Leave it out and that page shows Google Fonts only.
 
 ### 3. (New Instagram version only) Check the hooks still fit
 ```bash

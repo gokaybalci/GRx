@@ -10,6 +10,7 @@ NSURL *IGTLogFileURL(void);
 // Settings (Settings.mm). Stored on the device in NSUserDefaults; defaults live in the schema there.
 BOOL IGTFlag(NSString *key);
 NSString *IGTString(NSString *key);
+void IGTSet(NSString *key, id value);
 void IGTOpenSettings(void);
 // Selected chat theme as @{background, accent} UIColors, or nil for Instagram's own.
 NSDictionary *IGTChatThemeColors(void);
@@ -51,6 +52,10 @@ void IGTMarkCurrentStorySeen(BOOL quiet);
 // Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items);
 // asks "Best quality" or "Smaller file" first when a video has more than one quality.
 void IGTDownloadMedia(id media);
+
+// Google Fonts (Fonts.mm): register downloaded families (call before reading appFont), and the browser screen.
+void IGTRegisterDownloadedFonts(void);
+UIViewController *IGTGoogleFontsViewController(void);
 
 // Redirect C function calls by symbol name in every image but IGG's (Rebind.mm).
 typedef struct { const char *name; void *replacement; } IGTRebinding;

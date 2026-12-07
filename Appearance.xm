@@ -84,6 +84,7 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
 %end
 
 %ctor {
+    IGTRegisterDownloadedFonts(); // Google Fonts must be registered before the family lookup can find them
     NSString *family = IGTString(@"appFont");
     if (family.length) {
         gFontFamily = [family copy];

@@ -1,0 +1,283 @@
+// Fonts page: IGG's own fonts (igg-repo's server) and the Google Fonts catalog, by category. A tapped family
+// downloads into Library/IGG-Fonts; downloaded families are registered with CoreText at launch so App font can use them.
+#import "IGT.h"
+#import <CoreText/CoreText.h>
+
+static NSMutableDictionary<NSString *, NSString *> *gDownloaded; // Google family → family name CoreText registered
+
+static NSURL *IGTLibraryURL(NSString *name) {
+    NSURL *lib = [NSFileManager.defaultManager URLsForDirectory:NSLibraryDirectory inDomains:NSUserDomainMask].firstObject;
+    return [lib URLByAppendingPathComponent:name];
+}
+
+// Registers one family's files; returns the family name CoreText reports (can differ from Google's, e.g. "Inter 18pt").
+static NSString *IGTRegisterFontDir(NSURL *dir) {
+    NSString *family;
+    for (NSURL *file in [NSFileManager.defaultManager contentsOfDirectoryAtURL:dir includingPropertiesForKeys:nil options:0 error:nil]) {
+        CTFontManagerRegisterFontsForURL((__bridge CFURLRef)file, kCTFontManagerScopeProcess, NULL); // fails harmlessly if already registered
+        NSArray *descs = CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)file));
+        if (!family && descs.count)
+            family = CFBridgingRelease(CTFontDescriptorCopyAttribute((__bridge CTFontDescriptorRef)descs[0], kCTFontFamilyNameAttribute));
+    }
+    return family;
+}
+
+void IGTRegisterDownloadedFonts(void) {
+    gDownloaded = [NSMutableDictionary dictionary];
+    NSURL *root = IGTLibraryURL(@"IGG-Fonts");
+    for (NSURL *dir in [NSFileManager.defaultManager contentsOfDirectoryAtURL:root includingPropertiesForKeys:nil options:0 error:nil]) {
+        NSString *family = IGTRegisterFontDir(dir);
+        if (family) gDownloaded[dir.lastPathComponent] = family;
+    }
+}
+
+// Google's JSON endpoints may start with an anti-XSSI ")]}'" line.
+static id IGTParseGoogleJSON(NSData *data) {
+    NSUInteger start = [data rangeOfData:[@"{" dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, MIN(data.length, 16))].location;
+    if (start == NSNotFound) return nil;
+    id json = [NSJSONSerialization JSONObjectWithData:[data subdataWithRange:NSMakeRange(start, data.length - start)] options:0 error:nil];
+    return [json isKindOfClass:NSDictionary.class] ? json : nil;
+}
+
+// Static weights beat variable files (weight matching needs real instances). Among static width or
+// optical-size sets (Roboto_Condensed-…, Inter_24pt-…) keep the plainest: the shortest name prefix.
+static NSArray<NSDictionary *> *IGTPickFontFiles(NSArray<NSDictionary *> *refs) {
+    NSMutableArray *fonts = [NSMutableArray array], *statics = [NSMutableArray array];
+    for (NSDictionary *r in refs) {
+        if (![r isKindOfClass:NSDictionary.class] || ![r[@"filename"] isKindOfClass:NSString.class] || ![r[@"url"] isKindOfClass:NSString.class]) continue;
+        NSString *name = r[@"filename"];
+        if (![@[@"ttf", @"otf"] containsObject:name.pathExtension.lowercaseString]) continue;
+        [([name hasPrefix:@"static/"] ? statics : fonts) addObject:r];
+    }
+    if (!statics.count) return fonts;
+    NSString *(^prefix)(NSDictionary *) = ^(NSDictionary *r) {
+        return [[r[@"filename"] lastPathComponent] componentsSeparatedByString:@"-"].firstObject;
+    };
+    NSString *best;
+    for (NSDictionary *r in statics) {
+        NSString *p = prefix(r);
+        if (!best || p.length < best.length || (p.length == best.length && [p compare:best] < 0)) best = p;
+    }
+    return [statics filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *r, id b) {
+        return [prefix(r) isEqualToString:best];
+    }]];
+}
+
+// IGG's own font server (igg-repo), with its token; set at build time. Empty: Google Fonts only.
+static NSString *IGTFontServer(void) { return @IGG_FONT_SERVER; }
+
+// Downloads every file into a temp folder and moves it into place only if all arrived.
+// refs: @[{filename, url}]; `finish` runs on the main queue with the registered family, or nil.
+static void IGTDownloadFiles(NSString *family, NSArray<NSDictionary *> *refs, void (^finish)(NSString *registered)) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *tmpDir = [[NSURL fileURLWithPath:NSTemporaryDirectory()] URLByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    [fm createDirectoryAtURL:tmpDir withIntermediateDirectories:YES attributes:nil error:nil];
+    dispatch_group_t group = dispatch_group_create();
+    __block BOOL failed = NO; // only written from NSURLSession's serial delegate queue
+    for (NSDictionary *r in refs) {
+        dispatch_group_enter(group);
+        [[NSURLSession.sharedSession downloadTaskWithURL:[NSURL URLWithString:r[@"url"]] completionHandler:^(NSURL *tmp, NSURLResponse *fr, NSError *ferr) {
+            NSURL *dest = [tmpDir URLByAppendingPathComponent:[r[@"filename"] lastPathComponent]];
+            BOOL ok = tmp && [(NSHTTPURLResponse *)fr statusCode] == 200; // an error page is not a font
+            if (!ok || ![fm moveItemAtURL:tmp toURL:dest error:&ferr]) { IGTLog(@"font file failed: %@ %@", r[@"filename"], ferr); failed = YES; }
+            dispatch_group_leave(group);
+        }] resume];
+    }
+    dispatch_group_notify(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSURL *root = IGTLibraryURL(@"IGG-Fonts"), *dir = [root URLByAppendingPathComponent:family];
+        [fm createDirectoryAtURL:root withIntermediateDirectories:YES attributes:nil error:nil];
+        [fm removeItemAtURL:dir error:nil];
+        BOOL moved = !failed && [fm moveItemAtURL:tmpDir toURL:dir error:nil];
+        if (!moved) [fm removeItemAtURL:tmpDir error:nil];
+        NSString *registered = moved ? IGTRegisterFontDir(dir) : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{ finish(registered); });
+    });
+}
+
+// row: a catalog row. Server rows carry their file paths; Google ones need the family's file list first.
+static void IGTDownloadFamily(NSDictionary *row, void (^done)(NSString *registered)) {
+    NSString *family = row[@"family"];
+    void (^fail)(void) = ^{ dispatch_async(dispatch_get_main_queue(), ^{ done(nil); }); };
+    if (!family.length || [family containsString:@"/"] || [family hasPrefix:@"."]) { fail(); return; } // it names a folder
+    if (row[@"files"]) {
+        NSMutableArray *refs = [NSMutableArray array];
+        for (NSString *path in row[@"files"]) {
+            NSString *escaped = [path stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
+            [refs addObject:@{ @"filename": path, @"url": [NSString stringWithFormat:@"%@/fonts/%@", IGTFontServer(), escaped] }];
+        }
+        IGTDownloadFiles(family, refs, done);
+        return;
+    }
+    NSString *q = [family stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet];
+    NSURL *list = [NSURL URLWithString:[@"https://fonts.google.com/download/list?family=" stringByAppendingString:q]];
+    [[NSURLSession.sharedSession dataTaskWithURL:list completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        NSDictionary *manifest = data ? IGTParseGoogleJSON(data)[@"manifest"] : nil;
+        NSArray *refs = [manifest isKindOfClass:NSDictionary.class] && [manifest[@"fileRefs"] isKindOfClass:NSArray.class]
+            ? IGTPickFontFiles(manifest[@"fileRefs"]) : @[];
+        if (!refs.count) { IGTLog(@"font list failed for %@: %@", family, err); fail(); return; }
+        IGTDownloadFiles(family, refs, done);
+    }] resume];
+}
+
+#pragma mark - Browser
+
+@interface IGTGoogleFontsController : UITableViewController <UISearchResultsUpdating>
+@property (nonatomic, copy) NSArray<NSDictionary *> *catalog; // server rows {family, category, files} first, then Google's {family, category}
+@property (nonatomic, copy) NSArray<NSDictionary *> *serverRows, *googleRows;
+@property (nonatomic, copy) NSArray<NSDictionary *> *shown;
+@property (nonatomic, strong) UISegmentedControl *categories;
+@property (nonatomic, strong) UISearchController *search;
+@property (nonatomic, copy) NSString *downloading;
+@end
+
+@implementation IGTGoogleFontsController
+static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google category, segment label
+    return @[@[@"Sans Serif", @"Sans"], @[@"Serif", @"Serif"], @[@"Display", @"Display"], @[@"Handwriting", @"Hand"], @[@"Monospace", @"Mono"]];
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"Fonts";
+    self.tableView.backgroundColor = UIColor.blackColor;
+    NSMutableArray *labels = [NSMutableArray array];
+    for (NSArray *c in IGTFontCategories()) [labels addObject:c[1]];
+    self.categories = [[UISegmentedControl alloc] initWithItems:labels];
+    self.categories.selectedSegmentIndex = 0;
+    [self.categories addTarget:self action:@selector(refilter) forControlEvents:UIControlEventValueChanged];
+    self.navigationItem.titleView = self.categories;
+    self.search = [[UISearchController alloc] initWithSearchResultsController:nil];
+    self.search.searchResultsUpdater = self;
+    self.search.obscuresBackgroundDuringPresentation = NO;
+    self.navigationItem.searchController = self.search;
+    self.navigationItem.hidesSearchBarWhenScrolling = NO;
+    [self loadCatalog];
+}
+
+// IGG's server list is small and always fetched; Google's catalog is ~3 MB, so it is cached for a week in Caches.
+- (void)loadCatalog {
+    if (IGTFontServer().length)
+        [[NSURLSession.sharedSession dataTaskWithURL:[NSURL URLWithString:[IGTFontServer() stringByAppendingString:@"/fonts.json"]]
+                                   completionHandler:^(NSData *data, NSURLResponse *r, NSError *err) {
+            NSArray *list = data ? IGTParseGoogleJSON(data)[@"families"] : nil;
+            NSMutableArray *rows = [NSMutableArray array];
+            for (NSDictionary *f in [list isKindOfClass:NSArray.class] ? list : @[])
+                if ([f isKindOfClass:NSDictionary.class] && [f[@"family"] isKindOfClass:NSString.class]
+                    && [f[@"category"] isKindOfClass:NSString.class] && [f[@"files"] isKindOfClass:NSArray.class])
+                    [rows addObject:@{ @"family": f[@"family"], @"category": f[@"category"], @"files": f[@"files"] }];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (!rows.count) IGTLog(@"font server list failed: %@", err);
+                self.serverRows = rows;
+                [self mergeCatalogs];
+            });
+        }] resume];
+    NSURL *cache = [[NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject
+                    URLByAppendingPathComponent:@"IGG-google-fonts.json"];
+    NSDate *modified = [NSFileManager.defaultManager attributesOfItemAtPath:cache.path error:nil].fileModificationDate;
+    NSData *cached = modified && -modified.timeIntervalSinceNow < 7 * 86400 ? [NSData dataWithContentsOfURL:cache] : nil;
+    if (cached && [self useCatalog:cached]) return;
+    [[NSURLSession.sharedSession dataTaskWithURL:[NSURL URLWithString:@"https://fonts.google.com/metadata/fonts"]
+                               completionHandler:^(NSData *data, NSURLResponse *r, NSError *err) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (data && [self useCatalog:data]) [data writeToURL:cache atomically:YES];
+            else IGTToast(@"Couldn't load Google Fonts");
+        });
+    }] resume];
+}
+
+- (BOOL)useCatalog:(NSData *)data {
+    NSArray *list = IGTParseGoogleJSON(data)[@"familyMetadataList"];
+    if (![list isKindOfClass:NSArray.class]) return NO;
+    NSMutableArray *rows = [NSMutableArray array];
+    for (NSDictionary *f in list)
+        if ([f isKindOfClass:NSDictionary.class] && [f[@"family"] isKindOfClass:NSString.class] && [f[@"category"] isKindOfClass:NSString.class])
+            [rows addObject:@{ @"family": f[@"family"], @"category": f[@"category"],
+                               @"popularity": [f[@"popularity"] isKindOfClass:NSNumber.class] ? f[@"popularity"] : @(INT_MAX) }];
+    [rows sortUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"popularity" ascending:YES]]]; // 1 = most popular
+    self.googleRows = rows;
+    [self mergeCatalogs];
+    return rows.count > 0;
+}
+
+- (void)mergeCatalogs {
+    NSSet *ours = [NSSet setWithArray:[self.serverRows valueForKey:@"family"] ?: @[]];
+    NSMutableArray *rows = [NSMutableArray arrayWithArray:self.serverRows ?: @[]];
+    for (NSDictionary *f in self.googleRows) if (![ours containsObject:f[@"family"]]) [rows addObject:f];
+    self.catalog = rows;
+    [self refilter];
+}
+
+- (void)updateSearchResultsForSearchController:(UISearchController *)sc { [self refilter]; }
+
+- (void)refilter {
+    NSString *category = IGTFontCategories()[self.categories.selectedSegmentIndex][0];
+    NSString *text = self.search.searchBar.text;
+    self.shown = [self.catalog filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *f, id b) {
+        return [f[@"category"] isEqualToString:category] && (!text.length || [f[@"family"] localizedCaseInsensitiveContainsString:text]);
+    }]];
+    [self.tableView reloadData];
+}
+
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.shown.count; }
+- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
+    return self.catalog ? @"Tap a font to download it and use it as the app font. Restart Instagram to apply." : @"Loading…";
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
+    UITableViewCell *cell = [tv dequeueReusableCellWithIdentifier:@"font"]
+        ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:@"font"];
+    NSDictionary *row = self.shown[ip.row];
+    NSString *family = row[@"family"], *registered = gDownloaded[family];
+    cell.textLabel.text = family;
+    UIFont *font = registered ? [UIFont fontWithDescriptor:[UIFontDescriptor fontDescriptorWithFontAttributes:@{ UIFontDescriptorFamilyAttribute: registered }] size:17] : nil;
+    cell.textLabel.font = font ?: [UIFont systemFontOfSize:17];
+    cell.detailTextLabel.text = [family isEqualToString:self.downloading] ? @"Downloading…" : registered ? @"Downloaded" : row[@"files"] ? @"IGG" : nil;
+    cell.accessoryType = registered && [registered isEqualToString:IGTString(@"appFont")] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    NSDictionary *row = self.shown[ip.row];
+    NSString *family = row[@"family"];
+    if (gDownloaded[family]) { [self useFamily:gDownloaded[family]]; return; }
+    if (self.downloading) { IGTToast(@"One download at a time"); return; }
+    IGTConfirm([NSString stringWithFormat:@"Download %@?", family], @"Download", ^{
+        self.downloading = family;
+        [self.tableView reloadData];
+        __weak typeof(self) weakSelf = self;
+        IGTDownloadFamily(row, ^(NSString *registered) {
+            weakSelf.downloading = nil;
+            if (!registered) { IGTToast([NSString stringWithFormat:@"Couldn't download %@", family]); [weakSelf.tableView reloadData]; return; }
+            gDownloaded[family] = registered;
+            [weakSelf useFamily:registered];
+        });
+    });
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tv trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip {
+    NSString *family = self.shown[ip.row][@"family"];
+    if (!gDownloaded[family]) return nil;
+    UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Delete"
+        handler:^(UIContextualAction *a, UIView *v, void (^complete)(BOOL)) {
+        NSURL *dir = [IGTLibraryURL(@"IGG-Fonts") URLByAppendingPathComponent:family];
+        for (NSURL *file in [NSFileManager.defaultManager contentsOfDirectoryAtURL:dir includingPropertiesForKeys:nil options:0 error:nil])
+            CTFontManagerUnregisterFontsForURL((__bridge CFURLRef)file, kCTFontManagerScopeProcess, NULL);
+        [NSFileManager.defaultManager removeItemAtURL:dir error:nil];
+        if ([gDownloaded[family] isEqualToString:IGTString(@"appFont")]) IGTSet(@"appFont", @""); // back to the system font
+        [gDownloaded removeObjectForKey:family];
+        [tv reloadData];
+        complete(YES);
+    }];
+    return [UISwipeActionsConfiguration configurationWithActions:@[del]];
+}
+
+- (void)useFamily:(NSString *)registered {
+    IGTSet(@"appFont", registered);
+    [self.tableView reloadData];
+    IGTToast([NSString stringWithFormat:@"App font: %@. Restart Instagram to apply", registered]);
+}
+@end
+
+UIViewController *IGTGoogleFontsViewController(void) {
+    return [[IGTGoogleFontsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+}
