@@ -1,10 +1,13 @@
-// Comments, profiles and the Activity tab: copy comments, zoom profile photos, hide Threads notifications.
+// Comments, profiles and the Activity tab: copy comments, zoom profile photos, hide Threads notifications and button.
 #import "IGT.h"
 
 @interface IGProfileAvatarView : UIView @end
 @interface IGActivityFeedViewController : UIViewController @end
 @interface IGProfileNavigationHeaderView : UIView @end
 @interface IGCommentCell : UIView @end
+@interface IGProfileNavigationItemsController : NSObject
+- (id)barcelonaButton;
+@end
 
 static char kAvatarGestureKey, kCommentGestureKey;
 static const NSInteger kProfileButtonTag = 0x16C3;
@@ -170,6 +173,22 @@ static BOOL IGTIsThreadsItem(id o) {
 %end
 %end
 
+#pragma mark - Threads button in the profile top bar
+
+%group ThreadsButton
+%hook IGProfileNavigationItemsController
+- (NSArray *)generateBarButtonItems:(id)items placement:(NSInteger)placement {
+    NSArray *result = %orig;
+    if (!IGTFlag(@"hideThreadsButton") || ![result isKindOfClass:NSArray.class]) return result;
+    id threads = [self barcelonaButton];
+    if (!threads) return result;
+    return [result filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id item, NSDictionary *b) {
+        return item != threads && !([item isKindOfClass:UIBarButtonItem.class] && [item customView] == threads);
+    }]];
+}
+%end
+%end
+
 #pragma mark - Profile photo zoom (double-tap)
 
 %group Avatar
@@ -196,6 +215,10 @@ static BOOL IGTIsThreadsItem(id o) {
 %ctor {
     if (IGTCanHook(objc_getClass("IGActivityFeedViewController"), @selector(objectsForListAdapter:), @"Threads notifications"))
         %init(Activity);
+    Class profileNav = objc_getClass("_TtC19IGProfileNavigation34IGProfileNavigationItemsController");
+    if (IGTCanHook(profileNav, @selector(generateBarButtonItems:placement:), @"Threads button")
+        && IGTCanHook(profileNav, @selector(barcelonaButton), @"Threads button"))
+        %init(ThreadsButton, IGProfileNavigationItemsController = profileNav);
     Class header = objc_getClass("_TtC24IGProfileNavigationSwift29IGProfileNavigationHeaderView");
     if (IGTCanHook(header, @selector(layoutSubviews), @"profile IGG pill"))
         %init(ProfilePill, IGProfileNavigationHeaderView = header);

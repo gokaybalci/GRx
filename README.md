@@ -27,7 +27,7 @@ deliberately not built (⛔).
 | `Stories.xm` | Story download and mark-seen buttons, skipping sponsored stories |
 | `Feed.xm` | Feed filters, Explore and reels ads, Meta AI on posts, autoplay, downloads (feed and reels) |
 | `Reels.xm` | Reels auto-advance, video speed, daily reels limit |
-| `Social.xm` | Copy comments, profile photo zoom, Threads notifications in Activity |
+| `Social.xm` | Copy comments, profile photo zoom, Threads notifications in Activity, Threads button on profiles |
 | `Messages.xm` | Hide call and Blend buttons, open web links in Safari |
 | `Tabs.xm` | Tab hiding, Home-tab long-press |
 | `Appearance.xm` | App font, pure black |
@@ -67,6 +67,7 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 | Story buttons, story ads | `IGStoryViewerViewController` | `viewDidAppear:`, `currentStoryItem`, `updateFocusedModelItem:`, `advancePastLastItemWithNavigationAction:` |
 | Meta AI on posts | `IGFeedItemTextMediaAccessor` | `isEligibleForMetaAIContextualEntrypoint` |
 | Threads notifications | `IGActivityFeedViewController` | `objectsForListAdapter:`; rows (`IGNewsStory`) matched on class name and `notificationName`/`destination` ("barcelona"/"threads") |
+| Threads button (profile top bar) | `IGProfileNavigationItemsController` (Swift) | `generateBarButtonItems:placement:`; drops the item whose view is `barcelonaButton` |
 | Reels auto-advance | `_TtC30IGSundialCommonUIVideoPlayback26IGSundialVideoPlaybackView` | `videoPlayerDidLoop:` |
 | Video speed | `AVPlayer` | `setRate:`, `play` |
 | Daily reels limit | `_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI` | `configureWithMedia:interactionCountVisibilityHelper:` (counts distinct reels per day) |

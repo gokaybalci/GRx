@@ -104,6 +104,7 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                @"items": @[
                    @{ @"key": @"hideThreadsPosts", @"title": @"Hide Threads posts in the feed", @"default": @YES },
                    @{ @"key": @"hideThreadsNotifications", @"title": @"Hide Threads notifications in Activity", @"default": @YES },
+                   @{ @"key": @"hideThreadsButton", @"title": @"Hide the Threads button on profiles", @"default": @YES },
                ] },
             @{ @"title": @"Profiles & links",
                @"items": @[

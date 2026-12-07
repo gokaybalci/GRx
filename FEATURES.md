@@ -102,6 +102,7 @@ Features grouped by area.
 - ➕ Explore: hide reels, all content, search history, suggested accounts, Discover People
 - ✅ Hide call buttons and the Blend button in chats (`hideChatCallButtons`, `hideBlendButton`)
 - ✅ Hide Threads notifications in Activity (`hideThreadsNotifications`)
+- ✅ Hide the Threads button in the profile top bar (`hideThreadsButton`)
 - ➕ Chats: hide flag and label buttons, active bar, suggestions, AI chat button, QuickSnap
 - ➕ Hide UFI buttons; hide the repost button
 - ➕ Hide in-app message, activity and other-account banners
