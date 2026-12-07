@@ -58,7 +58,45 @@
 %end
 %end
 
+// "Continue as …" with one saved profile: press Continue for you, once per launch, so a failed or
+// deliberate logout still leaves the screen usable.
+@interface IGTSingleOneTapLogin : UIViewController
+- (void)singleOneTapLoginViewDidTapLoginButton:(id)view;
+@end
+
+static UIView *IGTFindView(UIView *root, NSString *classPart) {
+    if ([NSStringFromClass(root.class) containsString:classPart]) return root;
+    for (UIView *sub in root.subviews) {
+        UIView *hit = IGTFindView(sub, classPart);
+        if (hit) return hit;
+    }
+    return nil;
+}
+
+%group AutoLogin
+%hook IGTSingleOneTapLogin
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    static BOOL done;
+    if (done || !IGTFlag(@"autoLogin")) return;
+    done = YES;
+    __weak IGTSingleOneTapLogin *weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        IGTSingleOneTapLogin *vc = weakSelf;
+        UIView *loginView = vc.isViewLoaded ? IGTFindView(vc.view, @"SingleOneTapLoginView") : nil;
+        if (!loginView) { IGTLog(@"auto login: no login view"); return; }
+        IGTLog(@"auto login: pressing Continue");
+        [vc singleOneTapLoginViewDidTapLoginButton:loginView];
+    });
+}
+%end
+%end
+
 %ctor {
+    Class oneTap = objc_getClass("_TtC15IGOneTapLoginUI33IGSingleOneTapLoginViewController");
+    if (IGTCanHook(oneTap, @selector(viewWillAppear:), @"auto login")
+        && [oneTap instancesRespondToSelector:@selector(singleOneTapLoginViewDidTapLoginButton:)])
+        %init(AutoLogin, IGTSingleOneTapLogin = oneTap);
     Class nudge = objc_getClass("_TtC29IGCoreRootTestFlightNagPlugin35TestFlightUpdateNudgeViewController");
     if (IGTCanHook(nudge, @selector(viewDidAppear:), @"hide beta update screen"))
         %init(BetaNag, IGTestFlightNudge = nudge);

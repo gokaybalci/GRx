@@ -1,6 +1,6 @@
 Package: com.gokaybalci.igg
 Name: IGG
-Version: 0.7.5
+Version: 0.7.6
 Architecture: iphoneos-arm
 Description: Instagram tweak for sideloading: downloads, privacy, confirmations, appearance.
 Maintainer: gokaybalci
