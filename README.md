@@ -96,6 +96,24 @@ Output: `.theos/obj/IGG.dylib` and a `.deb` in `packages/`. Check it doesn't lin
 llvm-otool -L .theos/obj/IGG.dylib
 ```
 
+## Install and update with Feather
+
+Each IGG version is published under [Releases](https://github.com/gokaybalci/IGG/releases)
+(`IGG.dylib` and the `.deb`). The Instagram IPA is never published here.
+
+1. Keep your own decrypted Instagram IPA in Feather's library.
+2. Download the latest `IGG.dylib` from Releases on the phone.
+3. In Feather, sign the Instagram IPA and add `IGG.dylib` under Tweaks, then install over the old one
+   (same bundle ID keeps your login and settings).
+
+Publish a new version (after bumping `Version:` in `control`):
+```bash
+make clean package FINALPACKAGE=1
+```
+```bash
+gh release create v$(grep -oP '^Version: \K.*' control) .theos/obj/IGG.dylib packages/*_$(grep -oP '^Version: \K.*' control)_*.deb --title "IGG $(grep -oP '^Version: \K.*' control)"
+```
+
 ## Build a Feather-ready IPA
 
 ```bash
