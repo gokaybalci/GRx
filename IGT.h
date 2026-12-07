@@ -33,6 +33,9 @@ id IGTIvar(id obj, const char *name);
 - (void)fire:(id)sender;
 @end
 
+// Stories (Privacy.xm): mark the story most recently kept unseen as seen.
+void IGTMarkCurrentStorySeen(BOOL quiet);
+
 // Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items).
 void IGTDownloadMedia(id media);
 
@@ -47,4 +50,8 @@ void IGTDownloadMedia(id media);
 - (id)videoURLForCurrentNetworkConditions;
 - (id)buttons;
 - (id)commentButton;
+- (id)currentStoryItem;
+- (id)media;
+- (BOOL)isSponsored;
+- (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end

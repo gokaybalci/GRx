@@ -2,13 +2,32 @@
 // Settings > Messages > Read receipts, which is more reliable than a hook.
 #import "IGT.h"
 
-@interface IGStoryItemSeenStateHandler : NSObject @end
+@interface IGStoryItemSeenStateHandler : NSObject
+- (void)markItemAsSeen;
+@end
 @interface IGDirectTypingStatusService : NSObject @end
+
+// The story most recently kept unseen; the eye button or a like marks it seen on purpose.
+static __weak id gPendingSeenHandler;
+static BOOL gBypassSeenBlock;
+
+void IGTMarkCurrentStorySeen(BOOL quiet) {
+    id handler = gPendingSeenHandler;
+    if (!handler) { if (!quiet) IGTToast(@"Nothing to mark seen"); return; }
+    gBypassSeenBlock = YES;
+    [handler markItemAsSeen];
+    gBypassSeenBlock = NO;
+    gPendingSeenHandler = nil;
+    if (!quiet) IGTToast(@"Marked seen");
+}
 
 %group StorySeen
 %hook IGStoryItemSeenStateHandler
 - (void)markItemAsSeen {
-    if (IGTFlag(@"noStorySeen")) return;
+    if (IGTFlag(@"noStorySeen") && !gBypassSeenBlock) {
+        gPendingSeenHandler = self;
+        return;
+    }
     %orig;
 }
 %end

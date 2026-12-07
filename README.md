@@ -21,8 +21,9 @@ deliberately not built (⛔).
 |---|---|
 | `Settings.mm` | Settings schema (defaults + UI in one table), storage, settings screen, entry gestures, light/dark override |
 | `Tweak.xm` | Debug screen logging and confirmations (likes, reposts, reels, stories, calls) |
-| `Privacy.xm` | Story seen, typing indicator |
-| `Feed.xm` | Sponsored-post filter, autoplay, downloads (feed and reels) |
+| `Privacy.xm` | Story seen (with mark-seen on demand), typing indicator |
+| `Stories.xm` | Story download and mark-seen buttons, skipping sponsored stories |
+| `Feed.xm` | Feed filters, reels ads, Meta AI on posts, autoplay, downloads (feed and reels) |
 | `Tabs.xm` | Tab hiding, Home-tab long-press |
 | `Appearance.xm` | App font, pure black |
 | `ChatThemes.xm` | Chat theme recoloring |
@@ -53,7 +54,10 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 | Call confirm | `IGDirectThreadCallButtonsCoordinator` | `_didTapButtonWithCallType:tapSource:` |
 | Story seen | `_TtC27IGStoryItemSeenStateHandler27IGStoryItemSeenStateHandler` | `markItemAsSeen` |
 | Typing | `IGDirectTypingStatusService` | `updateOutgoingStatusIsActive:threadKey:threadMetadata:typingStatusType:` |
-| Sponsored posts | `IGMainFeedListAdapterDataSource` | `objectsForListAdapter:` |
+| Feed filters (sponsored, suggested accounts, Threads) | `IGMainFeedListAdapterDataSource` | `objectsForListAdapter:` |
+| Reels ads | `IGSundialFeedAdHandler` | `_isAdsFree` (Instagram's own ad-free path) |
+| Story buttons, story ads | `IGStoryViewerViewController` | `viewDidAppear:`, `currentStoryItem`, `updateFocusedModelItem:`, `advancePastLastItemWithNavigationAction:` |
+| Meta AI on posts | `IGFeedItemTextMediaAccessor` | `isEligibleForMetaAIContextualEntrypoint` |
 | Autoplay | `IGFeedMediaPlaybackEligibility` | `isMediaEligibleForPlayback:mediaMap:withSubItem:` |
 | Feed download | `IGFeedItemMediaCell` (ivar `_post`: `IGMedia`) | `layoutSubviews` |
 | Tabs, settings gesture | `IGTabBar` | `layoutSubviews`, `buttons`; ids `mainfeed-tab`, `explore-tab`, `reels-tab`, `camera-tab`, `direct-inbox-tab` |

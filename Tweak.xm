@@ -71,8 +71,12 @@
 %group StoryConfirm
 %hook IGStoryLikesInteractionControllingImpl
 - (void)handleStoryLikeTapWith:(id)arg {
-    if (!IGTFlag(@"confirmStoryLikes")) { %orig; return; }
-    IGTConfirm(@"Like / unlike this story?", @"Confirm", ^{ %orig; });
+    void (^like)(void) = ^{
+        %orig;
+        if (IGTFlag(@"markSeenOnStoryLike")) IGTMarkCurrentStorySeen(YES);
+    };
+    if (IGTFlag(@"confirmStoryLikes")) IGTConfirm(@"Like / unlike this story?", @"Confirm", like);
+    else like();
 }
 %end
 %end

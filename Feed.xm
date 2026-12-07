@@ -1,7 +1,9 @@
-// Feed clutter, autoplay and downloads (feed posts and reels).
+// Feed clutter, ads, Meta AI, autoplay and downloads (feed posts and reels).
 #import "IGT.h"
 
 @interface IGMainFeedListAdapterDataSource : NSObject @end
+@interface IGSundialFeedAdHandler : NSObject @end
+@interface IGFeedItemTextMediaAccessor : NSObject @end
 @interface IGFeedMediaPlaybackEligibility : NSObject @end
 @interface IGFeedItemMediaCell : UICollectionViewCell @end
 @interface IGSundialViewerVerticalUFI : UIView @end
@@ -9,15 +11,55 @@
 static const NSInteger kDownloadButtonTag = 0x16C0;
 static char kReelMediaKey, kReelGestureKey;
 
-%group Sponsored
+static BOOL IGTNameHas(id o, NSString *part) {
+    return [NSStringFromClass([o class]) rangeOfString:part].location != NSNotFound;
+}
+
+// shortcut: suggested users and Threads units are matched by class name; confirm the names with
+// "Log screen changes" on (it lists each feed object type once) and tighten these rules.
+static BOOL IGTHideFeedObject(id o, Class media) {
+    if (IGTFlag(@"hideSponsoredFeed") && [o isKindOfClass:media]
+        && [o respondsToSelector:@selector(sponsoredPostInfo)] && [o sponsoredPostInfo]) return YES;
+    if (IGTFlag(@"hideSuggestedUsers") && IGTNameHas(o, @"SuggestedUser")) return YES;
+    if (IGTFlag(@"hideThreadsPosts") && IGTNameHas(o, @"Threads")) return YES;
+    return NO;
+}
+
+%group FeedFilter
 %hook IGMainFeedListAdapterDataSource
 - (NSArray *)objectsForListAdapter:(id)adapter {
     NSArray *objects = %orig;
-    if (!IGTFlag(@"hideSponsoredFeed") || ![objects isKindOfClass:NSArray.class]) return objects;
+    if (![objects isKindOfClass:NSArray.class]) return objects;
+    if (IGTFlag(@"debugLogging")) {
+        static NSMutableSet *logged;
+        if (!logged) logged = [NSMutableSet set];
+        for (id o in objects) {
+            NSString *name = NSStringFromClass([o class]);
+            if (![logged containsObject:name]) { [logged addObject:name]; IGTLog(@"feed object type: %@", name); }
+        }
+    }
     Class media = objc_getClass("IGMedia");
     return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) {
-        return !([o isKindOfClass:media] && [o respondsToSelector:@selector(sponsoredPostInfo)] && [o sponsoredPostInfo]);
+        return !IGTHideFeedObject(o, media);
     }]];
+}
+%end
+%end
+
+%group ReelsAds
+%hook IGSundialFeedAdHandler
+- (BOOL)_isAdsFree {
+    if (IGTFlag(@"hideReelsAds")) return YES; // Instagram's own ad-free path
+    return %orig;
+}
+%end
+%end
+
+%group MetaAI
+%hook IGFeedItemTextMediaAccessor
+- (BOOL)isEligibleForMetaAIContextualEntrypoint {
+    if (IGTFlag(@"hideMetaAI")) return NO;
+    return %orig;
 }
 %end
 %end
@@ -79,8 +121,12 @@ static char kReelMediaKey, kReelGestureKey;
 %end
 
 %ctor {
-    if (IGTCanHook(objc_getClass("IGMainFeedListAdapterDataSource"), @selector(objectsForListAdapter:), @"sponsored filter"))
-        %init(Sponsored);
+    if (IGTCanHook(objc_getClass("IGMainFeedListAdapterDataSource"), @selector(objectsForListAdapter:), @"feed filter"))
+        %init(FeedFilter);
+    if (IGTCanHook(objc_getClass("IGSundialFeedAdHandler"), @selector(_isAdsFree), @"reels ads"))
+        %init(ReelsAds);
+    if (IGTCanHook(objc_getClass("IGFeedItemTextMediaAccessor"), @selector(isEligibleForMetaAIContextualEntrypoint), @"Meta AI"))
+        %init(MetaAI);
     if (IGTCanHook(objc_getClass("IGFeedMediaPlaybackEligibility"),
                    @selector(isMediaEligibleForPlayback:mediaMap:withSubItem:), @"autoplay"))
         %init(Autoplay);

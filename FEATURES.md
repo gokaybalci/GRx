@@ -18,13 +18,17 @@ Features grouped by area.
 - ➕ Floating (collapsing) stories bar
 - ➕ Grid feed mode (columns, cell shape, info bar, poster, stories bar, remember mode)
 - ✅ Hide sponsored posts in the home feed (`hideSponsoredFeed`)
+- ✅ Hide suggested accounts and Threads posts (`hideSuggestedUsers`, `hideThreadsPosts`; match rules need confirming on device)
+- ✅ Hide Meta AI on posts (`hideMetaAI`)
 - ➕ Feed filtering: hide suggested posts, suggested reels, suggested users, Threads posts, stories bar, or all posts; hide by like-count range
 - ➕ Content filters: date posted, AI-labeled, paid partnerships, content type, video length, hidden words, hidden accounts
 
 ## Stories
-- ➕ Action button: download, repost, expand; movable buttons; button look (blur, solid, glass)
+- ✅ Download button on stories (`storyButtons`)
+- ➕ Repost, expand; movable buttons; button look (blur, solid, glass)
 - ✅ Don't mark stories seen (`noStorySeen`)
-- ➕ Manual mark-seen eye button, with include/exclude lists; mark seen on reply or like; local "seen" tracking
+- ✅ Eye button marks the current story seen (`storyButtons`); mark seen when I like (`markSeenOnStoryLike`)
+- ➕ Include/exclude lists; mark seen on reply; local "seen" tracking
 - ➕ Stop auto-advance; next story after like
 - ➕ Detailed time format
 - ➕ Mentions button
@@ -35,7 +39,8 @@ Features grouped by area.
 - ➕ Hold the stories bar to expand profile pictures and highlight covers
 - ➕ Creation: videos as photo stickers, 30-second music, gradient text
 - ➕ Playback controls: speed, volume, skip, frame step, PiP, save frame
-- ➕ Stories filtering: sponsored, suggested users, trending, music, Meta AI and Threads cards
+- ✅ Skip sponsored stories (`hideStoryAds`)
+- ➕ Stories filtering: suggested users, trending, music, Meta AI and Threads cards
 - ➕ Hide story comments
 
 ## Reels
@@ -47,7 +52,8 @@ Features grouped by area.
 - ➕ Playback controls (speed kept across reels, volume, skip, frame step, floating button)
 - ➕ Scroll limits; daily reel-count or time limit with break reminders and usage stats; hide the Reels tab
 - ➕ No refresh on Reels-tab tap
-- ➕ Reels filtering: sponsored, suggested users, by like count
+- ✅ Hide reels ads (`hideReelsAds`)
+- ➕ Reels filtering: suggested users, by like count
 - ➕ Landscape player for long videos
 - ⛔ Open password-locked reels (bypasses a lock the poster set)
 
