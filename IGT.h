@@ -2,7 +2,10 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
-#define IGTLog(fmt, ...) NSLog(@"[IGG] " fmt, ##__VA_ARGS__)
+// Logs to the device console and to IGG.log in the app's Documents (Settings › Debug › Share log).
+void IGTLogLine(NSString *line);
+NSURL *IGTLogFileURL(void);
+#define IGTLog(fmt, ...) IGTLogLine([NSString stringWithFormat:fmt, ##__VA_ARGS__])
 
 // Settings (Settings.mm). Stored on the device in NSUserDefaults; defaults live in the schema there.
 BOOL IGTFlag(NSString *key);

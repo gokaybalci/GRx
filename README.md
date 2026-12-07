@@ -115,7 +115,8 @@ Feather checklist:
       the App Store Instagram if both are installed
 - [ ] Remove app extensions (`PlugIns/*.appex`), or give each a matching App ID
 - [ ] Push notifications and some keychain groups won't work with a stripped profile; that's expected
-- [ ] Logs:
+- [ ] Logs: in IGG settings, Debug › **Share log** sends `IGG.log` from the phone (AirDrop, Notes…).
+  With a USB cable instead:
   ```bash
   idevicesyslog | grep '\[IGG\]'
   ```

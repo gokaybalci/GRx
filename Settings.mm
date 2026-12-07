@@ -117,8 +117,10 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                    @{ @"key": @"hideTabInbox", @"title": @"Hide Messages", @"default": @NO },
                ] },
             @{ @"title": @"Debug",
+               @"footer": @"Share log sends IGG.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes.",
                @"items": @[
-                   @{ @"key": @"debugLogging", @"title": @"Log screen changes to the console", @"default": @NO },
+                   @{ @"key": @"debugLogging", @"title": @"Log screen changes and feed item types", @"default": @NO },
+                   @{ @"key": @"shareLog", @"title": @"Share log", @"action": @YES },
                ] },
         ];
     });
@@ -224,7 +226,9 @@ static void IGTSet(NSString *key, id value) {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.textLabel.text = item[@"title"];
     cell.textLabel.numberOfLines = 0;
-    if (item[@"choices"]) {
+    if (item[@"action"]) {
+        cell.textLabel.textColor = self.view.tintColor;
+    } else if (item[@"choices"]) {
         NSString *current = IGTString(key);
         for (NSArray *row in ((IGTChoices)item[@"choices"])()) if ([row[0] isEqualToString:current]) cell.detailTextLabel.text = row[1];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
@@ -253,6 +257,15 @@ static void IGTSet(NSString *key, id value) {
 
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     NSDictionary *item = [self itemAt:ip];
+    [tv deselectRowAtIndexPath:ip animated:YES];
+    if ([item[@"key"] isEqualToString:@"shareLog"]) {
+        NSURL *log = IGTLogFileURL();
+        if (![NSFileManager.defaultManager fileExistsAtPath:log.path]) { IGTToast(@"No log yet"); return; }
+        UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[log] applicationActivities:nil];
+        share.popoverPresentationController.sourceView = [tv cellForRowAtIndexPath:ip];
+        [self presentViewController:share animated:YES completion:nil];
+        return;
+    }
     if (!item[@"choices"]) return;
     IGTChoiceController *vc = [[IGTChoiceController alloc] initWithStyle:UITableViewStyleInsetGrouped];
     vc.title = item[@"title"];
@@ -291,7 +304,7 @@ static void IGTSetUpWindow(UIWindow *w) {
 __attribute__((constructor)) static void IGTSettingsInit(void) {
     NSMutableDictionary *defaults = [NSMutableDictionary dictionary];
     for (NSDictionary *section in IGTSchema())
-        for (NSDictionary *item in section[@"items"]) defaults[IGTKey(item[@"key"])] = item[@"default"];
+        for (NSDictionary *item in section[@"items"]) if (item[@"default"]) defaults[IGTKey(item[@"key"])] = item[@"default"];
     [NSUserDefaults.standardUserDefaults registerDefaults:defaults];
     [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil
                                                      queue:NSOperationQueue.mainQueue

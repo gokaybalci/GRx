@@ -1,5 +1,37 @@
 #import "IGT.h"
 
+static const unsigned long long kMaxLogBytes = 512 * 1024;
+
+NSURL *IGTLogFileURL(void) {
+    NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    return [docs URLByAppendingPathComponent:@"IGG.log"];
+}
+
+void IGTLogLine(NSString *line) {
+    NSLog(@"[IGG] %@", line);
+    static dispatch_queue_t queue;
+    static NSDateFormatter *stamp;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        queue = dispatch_queue_create("igg.log", DISPATCH_QUEUE_SERIAL);
+        stamp = [NSDateFormatter new];
+        stamp.dateFormat = @"yyyy-MM-dd HH:mm:ss";
+    });
+    NSDate *now = NSDate.date;
+    dispatch_async(queue, ^{
+        NSURL *url = IGTLogFileURL();
+        NSString *path = url.path;
+        NSFileManager *fm = NSFileManager.defaultManager;
+        // Start over when the file gets big, so it never grows without bound.
+        if ([[fm attributesOfItemAtPath:path error:nil] fileSize] > kMaxLogBytes) [fm removeItemAtPath:path error:nil];
+        if (![fm fileExistsAtPath:path]) [fm createFileAtPath:path contents:nil attributes:nil];
+        NSFileHandle *h = [NSFileHandle fileHandleForWritingToURL:url error:nil];
+        [h seekToEndOfFile];
+        [h writeData:[[NSString stringWithFormat:@"%@ %@\n", [stamp stringFromDate:now], line] dataUsingEncoding:NSUTF8StringEncoding]];
+        [h closeFile];
+    });
+}
+
 @implementation IGTBlockTarget
 - (void)fire:(id)sender { self.block(sender); }
 @end
