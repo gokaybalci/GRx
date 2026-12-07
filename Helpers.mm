@@ -38,13 +38,19 @@ void IGTLogLine(NSString *line) {
 
 // Only hook methods the class implements itself: hooking an inherited
 // UIKit method would change every screen in the app.
+int gIGTHooksOn, gIGTHooksSkipped;
+
 BOOL IGTCanHook(Class cls, SEL sel, NSString *what) {
     BOOL found = NO;
     unsigned int n = 0;
     Method *methods = cls ? class_copyMethodList(cls, &n) : NULL;
     for (unsigned int i = 0; i < n && !found; i++) found = method_getName(methods[i]) == sel;
     free(methods);
-    if (!found) IGTLog(@"skipping %@ hook: not in this Instagram version", what);
+    if (found) gIGTHooksOn++;
+    else {
+        gIGTHooksSkipped++;
+        IGTLog(@"skipping %@ hook: not in this Instagram version", what);
+    }
     return found;
 }
 

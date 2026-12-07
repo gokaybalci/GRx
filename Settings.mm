@@ -119,6 +119,7 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
             @{ @"title": @"Debug",
                @"footer": @"Share log sends IGG.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes.",
                @"items": @[
+                   @{ @"key": @"launchBanner", @"title": @"Show the IGG banner at launch", @"default": @YES },
                    @{ @"key": @"debugLogging", @"title": @"Log screen changes and feed item types", @"default": @NO },
                    @{ @"key": @"shareLog", @"title": @"Share log", @"action": @YES },
                ] },
@@ -288,9 +289,45 @@ void IGTOpenSettings(void) {
 
 static char kWindowGestureKey;
 
+// Proof that IGG loaded, and a way into settings that needs no Instagram hook: tap the banner.
+static void IGTShowLaunchBanner(UIWindow *window) {
+    UILabel *banner = [UILabel new];
+    banner.text = [NSString stringWithFormat:@"IGG %@ · %d hooks on, %d skipped · Tap for settings",
+                   @IGG_VERSION, gIGTHooksOn, gIGTHooksSkipped];
+    banner.textColor = UIColor.whiteColor;
+    banner.backgroundColor = [UIColor colorWithRed:0.35 green:0.2 blue:0.75 alpha:0.95];
+    banner.textAlignment = NSTextAlignmentCenter;
+    banner.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    banner.numberOfLines = 0;
+    banner.layer.cornerRadius = 12;
+    banner.clipsToBounds = YES;
+    banner.userInteractionEnabled = YES;
+    CGFloat width = window.bounds.size.width - 32;
+    CGSize size = [banner sizeThatFits:CGSizeMake(width - 24, CGFLOAT_MAX)];
+    banner.frame = CGRectMake(16, window.safeAreaInsets.top + 8, width, size.height + 20);
+    IGTBlockTarget *target = [IGTBlockTarget new];
+    __weak UILabel *weakBanner = banner;
+    target.block = ^(id g) { [weakBanner removeFromSuperview]; IGTOpenSettings(); };
+    [banner addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)]];
+    objc_setAssociatedObject(banner, &kWindowGestureKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [window addSubview:banner];
+    [UIView animateWithDuration:0.4 delay:8 options:UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ banner.alpha = 0; } completion:^(BOOL done) { [banner removeFromSuperview]; }];
+}
+
 // Appearance override, plus the 3-finger long-press fallback that works even if every hook is skipped.
 static void IGTSetUpWindow(UIWindow *w) {
     IGTApplyAppearance(w);
+    static BOOL bannerShown;
+    if (!bannerShown && IGTFlag(@"launchBanner")) {
+        bannerShown = YES;
+        __weak UIWindow *weakWindow = w;
+        // Wait for Instagram's launch UI to settle so the banner lands on top.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIWindow *key = IGTKeyWindow() ?: weakWindow;
+            if (key) IGTShowLaunchBanner(key);
+        });
+    }
     if (objc_getAssociatedObject(w, &kWindowGestureKey)) return;
     IGTBlockTarget *target = [IGTBlockTarget new];
     target.block = ^(UILongPressGestureRecognizer *g) { if (g.state == UIGestureRecognizerStateBegan) IGTOpenSettings(); };

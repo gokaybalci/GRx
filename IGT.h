@@ -18,6 +18,7 @@ extern NSString *const IGTSettingsChangedNotification;
 // Hook safety: class exists and implements `sel` itself (not inherited).
 // For class methods pass the metaclass: object_getClass(cls).
 BOOL IGTCanHook(Class cls, SEL sel, NSString *what);
+extern int gIGTHooksOn, gIGTHooksSkipped; // counted by IGTCanHook, shown in the launch banner
 
 // UI (Helpers.mm)
 UIWindow *IGTKeyWindow(void);
