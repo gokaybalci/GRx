@@ -9,7 +9,7 @@ Built against Instagram **457.0.0** (`com.burbn.instagram`).
 
 ## Open the settings
 
-- **Tap IGG** in the middle of the header on your own profile, or
+- **Tap the pill** in the header of your own profile (left of Instagram's icons), or
 - **tap the banner** that appears for a few seconds at launch (it also shows how many hooks matched), or
 - **Long-press the Home tab**, or
 - **3-finger long-press anywhere** (fallback that works even if every Instagram hook is skipped).
@@ -68,7 +68,8 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 | Video speed | `AVPlayer` | `setRate:`, `play` |
 | Daily reels limit | `_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI` | `configureWithMedia:interactionCountVisibilityHelper:` (counts distinct reels per day) |
 | Explore ads | `_TtC28IGExploreViewControllerSwift26IGExploreListKitDataSource` | `objectsForListAdapter:` (`isSponsored` / `sponsoredPostInfo`, or on `-model`) |
-| Copy comments | `IGCommentGroupTextCell` | `didMoveToWindow` added to this class only |
+| Copy comments | `_TtC14IGCommentCells13IGCommentCell` (base of all comment cells) | `layoutSubviews` |
+| Settings pill on your profile | `_TtC24IGProfileNavigationSwift29IGProfileNavigationHeaderView` | `layoutSubviews` |
 | Profile photo zoom | `IGProfileAvatarView` (ivar `_profilePic`) | `layoutSubviews` |
 | Chat call buttons | `IGDirectThreadCallButtonsCoordinator` | `hasVideoCallButton`, `hasAudioCallButton` |
 | Blend button | `IGDirectThreadBlendButtonController` | `blendBarButtonItem` |
@@ -76,8 +77,9 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 | Autoplay | `IGFeedMediaPlaybackEligibility` | `isMediaEligibleForPlayback:mediaMap:withSubItem:` |
 | Feed download | `IGFeedItemMediaCell` (ivar `_post`: `IGMedia`) | `layoutSubviews` |
 | Tabs, settings gesture | `IGTabBar` | `layoutSubviews`, `buttons`; ids `mainfeed-tab`, `explore-tab`, `reels-tab`, `camera-tab`, `direct-inbox-tab` |
-| App font | `UIFont` (class methods) | `systemFontOfSize:`, `systemFontOfSize:weight:`, `boldSystemFontOfSize:`, `italicSystemFontOfSize:` |
+| App font | `UIFont` (class methods) | system-font methods, `fontWithName:size:`, `fontWithDescriptor:size:`, `preferredFontForTextStyle:`; converts the system font and Instagram Sans / Optimistic / Facebook Sans |
 | Pure black | `UIView` | `setBackgroundColor:` (only dynamic colors that are dark gray in dark mode) |
+| Chat theme paint | `IGDirectThreadViewController` | `viewDidLayoutSubviews` (background under the message list, accent tint) |
 | Chat themes | `IGDirectThreadThemeProvider` | `themeForThreadAppearance:…`, `themeForThreadMessageAppearance:metadata:`; rebuilt via `IGDirectThreadTheme +_themeByResolvingInterfaceStyle:…` |
 | Media model | `IGMedia` → `IGPhoto`, `IGVideo` | `items`, `photo`, `video`, `sponsoredPostInfo`; `imageURLForWidth:`; `videoURLForCurrentNetworkConditions` |
 

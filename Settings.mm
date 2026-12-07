@@ -183,10 +183,18 @@ static void IGTSet(NSString *key, id value) {
 
 @implementation IGTChoiceController
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.rows.count; }
+- (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
+    return [self.key isEqualToString:@"appIcon"] ? 64 : UITableViewAutomaticDimension;
+}
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     NSArray<NSString *> *row = self.rows[ip.row];
     cell.textLabel.text = row[1];
+    if ([self.key isEqualToString:@"appIcon"]) {
+        cell.imageView.image = IGTAppIconImage(row[0]);
+        cell.imageView.layer.cornerRadius = 9;
+        cell.imageView.clipsToBounds = YES;
+    }
     if ([self.key isEqualToString:@"appFont"] && row[0].length) {
         UIFontDescriptor *d = [UIFontDescriptor fontDescriptorWithFontAttributes:@{ UIFontDescriptorFamilyAttribute: row[0] }];
         cell.textLabel.font = [UIFont fontWithDescriptor:d size:17];
@@ -233,6 +241,11 @@ static void IGTSet(NSString *key, id value) {
     } else if (item[@"choices"]) {
         NSString *current = IGTString(key);
         for (NSArray *row in ((IGTChoices)item[@"choices"])()) if ([row[0] isEqualToString:current]) cell.detailTextLabel.text = row[1];
+        if ([key isEqualToString:@"appIcon"]) {
+            cell.imageView.image = IGTAppIconImage(current);
+            cell.imageView.layer.cornerRadius = 7;
+            cell.imageView.clipsToBounds = YES;
+        }
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (item[@"color"]) {
         UIColorWell *well = [[UIColorWell alloc] initWithFrame:CGRectMake(0, 0, 32, 32)];

@@ -4,23 +4,46 @@
 
 static NSString *gFontFamily;
 static NSCache<NSString *, UIFont *> *gFontCache;
+static __thread BOOL gBuildingFont; // our own fontWithDescriptor: call must not be converted again
 
-// The chosen family at this size and weight, or nil to fall back to the system font.
-static UIFont *IGTFont(CGFloat size, UIFontWeight weight, BOOL italic) {
-    if (!gFontFamily) return nil;
-    NSString *cacheKey = [NSString stringWithFormat:@"%g/%g/%d", size, weight, italic];
-    UIFont *font = [gFontCache objectForKey:cacheKey];
-    if (font) return font;
+// Text families Instagram draws with: the system font (".SF…") and its bundled ones.
+static BOOL IGTIsTextFamily(NSString *family) {
+    for (NSString *prefix in @[@".", @"Instagram Sans", @"InstagramSans", @"IG Sans", @"IGSans", @"Optimistic", @"Facebook Sans", @"FacebookSans"])
+        if ([family hasPrefix:prefix]) return YES;
+    return NO;
+}
+
+// Same size, weight and italic in the chosen family; nil keeps the original.
+static UIFont *IGTConvertFont(UIFont *font) {
+    if (!gFontFamily || !font || gBuildingFont || !IGTIsTextFamily(font.familyName)) return nil;
+    UIFontDescriptor *src = font.fontDescriptor;
+    CGFloat weight = [src.fontAttributes[UIFontDescriptorTraitsAttribute][UIFontWeightTrait] doubleValue];
+    NSString *name = font.fontName.lowercaseString;
+    if (weight == 0) { // named fonts often carry the weight only in their name
+        weight = [name containsString:@"black"] || [name containsString:@"heavy"] ? UIFontWeightHeavy
+               : [name containsString:@"semibold"] ? UIFontWeightSemibold
+               : [name containsString:@"bold"] ? UIFontWeightBold
+               : [name containsString:@"medium"] ? UIFontWeightMedium
+               : [name containsString:@"light"] ? UIFontWeightLight : UIFontWeightRegular;
+    }
+    BOOL italic = (src.symbolicTraits & UIFontDescriptorTraitItalic) != 0;
+    NSString *key = [NSString stringWithFormat:@"%g/%g/%d", font.pointSize, weight, italic];
+    UIFont *converted = [gFontCache objectForKey:key];
+    if (converted) return converted;
     UIFontDescriptor *d = [UIFontDescriptor fontDescriptorWithFontAttributes:@{
         UIFontDescriptorFamilyAttribute: gFontFamily,
         UIFontDescriptorTraitsAttribute: @{ UIFontWeightTrait: @(weight) },
     }];
     if (italic) d = [d fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitItalic] ?: d;
-    font = [UIFont fontWithDescriptor:d size:size];
-    if (![font.familyName isEqualToString:gFontFamily]) return nil; // family not installed
-    [gFontCache setObject:font forKey:cacheKey];
-    return font;
+    gBuildingFont = YES;
+    converted = [UIFont fontWithDescriptor:d size:font.pointSize];
+    gBuildingFont = NO;
+    if (![converted.familyName isEqualToString:gFontFamily]) return nil; // family not installed
+    [gFontCache setObject:converted forKey:key];
+    return converted;
 }
+
+#define IGT_CONVERT(expr) ({ UIFont *original = (expr); IGTConvertFont(original) ?: original; })
 
 // Instagram's dark grays (e.g. #121212) that only appear in dark mode.
 static BOOL IGTIsDarkModeGray(UIColor *color) {
@@ -35,10 +58,13 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
 
 %group Font
 %hook UIFont
-+ (UIFont *)systemFontOfSize:(CGFloat)size { return IGTFont(size, UIFontWeightRegular, NO) ?: %orig; }
-+ (UIFont *)systemFontOfSize:(CGFloat)size weight:(UIFontWeight)weight { return IGTFont(size, weight, NO) ?: %orig; }
-+ (UIFont *)boldSystemFontOfSize:(CGFloat)size { return IGTFont(size, UIFontWeightBold, NO) ?: %orig; }
-+ (UIFont *)italicSystemFontOfSize:(CGFloat)size { return IGTFont(size, UIFontWeightRegular, YES) ?: %orig; }
++ (UIFont *)systemFontOfSize:(CGFloat)size { return IGT_CONVERT(%orig); }
++ (UIFont *)systemFontOfSize:(CGFloat)size weight:(UIFontWeight)weight { return IGT_CONVERT(%orig); }
++ (UIFont *)boldSystemFontOfSize:(CGFloat)size { return IGT_CONVERT(%orig); }
++ (UIFont *)italicSystemFontOfSize:(CGFloat)size { return IGT_CONVERT(%orig); }
++ (UIFont *)fontWithName:(NSString *)name size:(CGFloat)size { return IGT_CONVERT(%orig); }
++ (UIFont *)fontWithDescriptor:(UIFontDescriptor *)descriptor size:(CGFloat)size { return IGT_CONVERT(%orig); }
++ (UIFont *)preferredFontForTextStyle:(UIFontTextStyle)style { return IGT_CONVERT(%orig); }
 %end
 %end
 
@@ -63,10 +89,11 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
         gFontFamily = [family copy];
         gFontCache = [NSCache new];
         Class meta = object_getClass(UIFont.class);
-        if (IGTCanHook(meta, @selector(systemFontOfSize:), @"app font")
-            && IGTCanHook(meta, @selector(systemFontOfSize:weight:), @"app font")
-            && IGTCanHook(meta, @selector(boldSystemFontOfSize:), @"app font")
-            && IGTCanHook(meta, @selector(italicSystemFontOfSize:), @"app font")) %init(Font);
+        BOOL ok = YES;
+        for (NSString *sel in @[@"systemFontOfSize:", @"systemFontOfSize:weight:", @"boldSystemFontOfSize:", @"italicSystemFontOfSize:",
+                                @"fontWithName:size:", @"fontWithDescriptor:size:", @"preferredFontForTextStyle:"])
+            ok = IGTCanHook(meta, NSSelectorFromString(sel), @"app font") && ok;
+        if (ok) %init(Font);
     }
     if (IGTFlag(@"trueBlack") && IGTCanHook(UIView.class, @selector(setBackgroundColor:), @"pure black"))
         %init(TrueBlack);

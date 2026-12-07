@@ -32,10 +32,12 @@ static void IGTUpdateStoryButtons(UIViewController *vc) {
     UIStackView *stack = (UIStackView *)[root viewWithTag:kStoryButtonsTag];
     if (!stack) {
         __weak UIViewController *weakVC = vc;
-        UIButton *download = IGTStoryButton(@"arrow.down.circle.fill", @"Download story", ^{
+        UIButton *download = IGTPillButton(@"Download story", ^{
             id item = [weakVC respondsToSelector:@selector(currentStoryItem)] ? [(id<IGTMediaLike>)weakVC currentStoryItem] : nil;
             IGTDownloadMedia(IGTStoryMedia(item));
         });
+        [download.widthAnchor constraintEqualToConstant:44].active = YES;
+        [download.heightAnchor constraintEqualToConstant:44].active = YES;
         UIButton *eye = IGTStoryButton(@"eye.fill", @"Mark story seen", ^{ IGTMarkCurrentStorySeen(NO); });
         eye.tag = kEyeButtonTag;
         stack = [[UIStackView alloc] initWithArrangedSubviews:@[download, eye]];

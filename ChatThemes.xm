@@ -3,6 +3,9 @@
 #import "IGT.h"
 
 @interface IGDirectThreadThemeProvider : NSObject @end
+@interface IGDirectThreadViewController : UIViewController @end
+
+static const NSInteger kThemeBackgroundTag = 0x16C4;
 
 static NSString *const kFactory =
     @"_themeByResolvingInterfaceStyle:themeId:composerTheme:navigationBarTheme:emphasisColor:emphasisColorInstructions:"
@@ -102,6 +105,52 @@ static id IGTThemed(id theme) {
     return recolored;
 }
 
+// Paint the chat screen directly: a background view under the message list (covering Instagram's
+// own theme background), and the accent as the screen's tint. Works whatever the theme model looks like.
+static void IGTPaintChat(UIViewController *vc) {
+    NSDictionary *colors = IGTChatThemeColors();
+    UIView *root = vc.view;
+    UIView *paint = [root viewWithTag:kThemeBackgroundTag];
+    if (!colors) { [paint removeFromSuperview]; return; }
+
+    // The message list is the largest scroll view on the screen.
+    UIScrollView *list = nil;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+    while (queue.count) {
+        UIView *v = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        if ([v isKindOfClass:UICollectionView.class] || [v isKindOfClass:UITableView.class]) {
+            if (!list || v.bounds.size.width * v.bounds.size.height > list.bounds.size.width * list.bounds.size.height)
+                list = (UIScrollView *)v;
+            continue;
+        }
+        [queue addObjectsFromArray:v.subviews];
+    }
+    if (!list.superview) return;
+
+    if (!paint) {
+        paint = [UIView new];
+        paint.tag = kThemeBackgroundTag;
+        paint.userInteractionEnabled = NO;
+    }
+    [list.superview insertSubview:paint belowSubview:list]; // (re)inserting keeps it directly under the list
+    paint.frame = list.superview.bounds;
+    paint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    paint.backgroundColor = colors[@"background"];
+    list.backgroundColor = UIColor.clearColor;
+    if ([list respondsToSelector:@selector(backgroundView)]) [(UICollectionView *)list backgroundView].hidden = YES;
+    root.tintColor = colors[@"accent"];
+}
+
+%group ChatPaint
+%hook IGDirectThreadViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    IGTPaintChat(self);
+}
+%end
+%end
+
 %group ChatThemes
 %hook IGDirectThreadThemeProvider
 - (id)themeForThreadAppearance:(NSInteger)appearance metadata:(id)metadata isPresentedModally:(BOOL)modal
@@ -115,6 +164,8 @@ static id IGTThemed(id theme) {
 %end
 
 %ctor {
+    if (IGTCanHook(objc_getClass("IGDirectThreadViewController"), @selector(viewDidLayoutSubviews), @"chat theme paint"))
+        %init(ChatPaint);
     Class provider = objc_getClass("IGDirectThreadThemeProvider");
     if (IGTCanHook(provider, @selector(themeForThreadAppearance:metadata:isPresentedModally:isMetaAIThread:threadMetadata:), @"chat themes")
         && IGTCanHook(provider, @selector(themeForThreadMessageAppearance:metadata:), @"chat themes")) {

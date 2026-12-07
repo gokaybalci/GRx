@@ -29,6 +29,9 @@ UIColor *IGTColorFromHex(NSString *hex);
 NSString *IGTHexFromColor(UIColor *color);
 
 void IGTShowImage(UIImage *image);
+UIImage *IGTPillImage(void);
+UIButton *IGTPillButton(NSString *label, void (^tap)(void));
+UIImage *IGTAppIconImage(NSString *name);
 NSString *IGTLongestText(UIView *root);
 
 // Object ivar by name, or nil if missing or not an object.

@@ -3,49 +3,70 @@
 
 @interface IGProfileAvatarView : UIView @end
 @interface IGActivityFeedViewController : UIViewController @end
-@interface IGProfileViewController : UIViewController @end
+@interface IGProfileNavigationHeaderView : UIView @end
+@interface IGCommentCell : UIView @end
 
 static char kAvatarGestureKey, kCommentGestureKey;
 static const NSInteger kProfileButtonTag = 0x16C3;
 
-#pragma mark - IGG button on your own profile
+#pragma mark - IGG pill on your own profile
 
 // Your own profile is the root of the Profile tab; other people's profiles are pushed on top.
-static void IGTUpdateProfileButton(UIViewController *vc) {
-    if (vc.navigationController.viewControllers.firstObject != vc) return;
-    UIView *root = vc.view;
-    UIButton *button = (UIButton *)[root viewWithTag:kProfileButtonTag];
-    if (!button) {
-        button = [UIButton buttonWithType:UIButtonTypeCustom primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
-            IGTOpenSettings();
-        }]];
-        [button setTitle:@"IGG" forState:UIControlStateNormal];
-        button.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightHeavy];
-        [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
-        button.backgroundColor = [UIColor colorWithRed:0.35 green:0.2 blue:0.75 alpha:1];
-        button.layer.cornerRadius = 13;
-        button.tag = kProfileButtonTag;
-        button.accessibilityLabel = @"IGG settings";
-        button.translatesAutoresizingMaskIntoConstraints = NO;
-        [root addSubview:button];
-        // Middle of the header row: the username sits on the left, Instagram's icons on the right.
-        [button.centerXAnchor constraintEqualToAnchor:root.centerXAnchor].active = YES;
-        [button.centerYAnchor constraintEqualToAnchor:root.safeAreaLayoutGuide.topAnchor constant:22].active = YES;
-        [button.widthAnchor constraintEqualToConstant:52].active = YES;
-        [button.heightAnchor constraintEqualToConstant:26].active = YES;
-    }
-    [root bringSubviewToFront:button];
+static BOOL IGTIsOwnProfileView(UIView *view) {
+    UIResponder *r = view;
+    while (r && ![r isKindOfClass:UIViewController.class]) r = r.nextResponder;
+    UIViewController *vc = (UIViewController *)r;
+    while (vc && ![vc isKindOfClass:objc_getClass("IGProfileViewController")]) vc = vc.parentViewController;
+    return vc && vc.navigationController.viewControllers.firstObject == vc;
 }
+
+// Place the pill just left of Instagram's own trailing header buttons, vertically centered on them.
+static void IGTLayoutProfilePill(UIView *header) {
+    UIButton *pill = (UIButton *)[header viewWithTag:kProfileButtonTag];
+    if (!IGTIsOwnProfileView(header)) { pill.hidden = YES; return; }
+    if (!pill) {
+        pill = IGTPillButton(@"IGG settings", ^{ IGTOpenSettings(); });
+        pill.tag = kProfileButtonTag;
+        [header addSubview:pill];
+    }
+    CGFloat minX = header.bounds.size.width, midY = 0;
+    NSMutableArray<UIView *> *queue = [header.subviews mutableCopy];
+    while (queue.count) {
+        UIView *v = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        if (v == pill || v.hidden || v.alpha < 0.05) continue;
+        CGRect f = [v convertRect:v.bounds toView:header];
+        if ([v isKindOfClass:UIControl.class] && CGRectGetMidX(f) > header.bounds.size.width / 2
+            && f.size.width < 70 && f.size.height < 70 && f.size.width > 10) {
+            if (f.origin.x < minX) { minX = f.origin.x; midY = CGRectGetMidY(f); }
+            continue;
+        }
+        [queue addObjectsFromArray:v.subviews];
+    }
+    if (midY == 0) { minX = header.bounds.size.width - 8; midY = header.bounds.size.height / 2; } // no buttons found
+    pill.hidden = NO;
+    pill.center = CGPointMake(minX - 8 - pill.bounds.size.width / 2, midY);
+    [header bringSubviewToFront:pill];
+}
+
+%group ProfilePill
+%hook IGProfileNavigationHeaderView
+- (void)layoutSubviews {
+    %orig;
+    IGTLayoutProfilePill((UIView *)self);
+}
+%end
+%end
 
 #pragma mark - Copy comments (long-press)
 
-static void (*gCommentSuperDidMoveToWindow)(id, SEL);
-
-// Added to IGCommentGroupTextCell only (it doesn't implement didMoveToWindow itself).
-static void IGTCommentDidMoveToWindow(UIView *self, SEL _cmd) {
-    gCommentSuperDidMoveToWindow(self, _cmd);
-    if (!self.window || objc_getAssociatedObject(self, &kCommentGestureKey)) return;
-    __weak UIView *weakCell = self;
+%group CopyComments
+%hook IGCommentCell
+- (void)layoutSubviews {
+    %orig;
+    UIView *cell = (UIView *)self;
+    if (objc_getAssociatedObject(cell, &kCommentGestureKey)) return;
+    __weak UIView *weakCell = cell;
     IGTBlockTarget *target = [IGTBlockTarget new];
     target.block = ^(UILongPressGestureRecognizer *g) {
         if (g.state != UIGestureRecognizerStateBegan || !IGTFlag(@"copyComments") || !weakCell) return;
@@ -55,10 +76,12 @@ static void IGTCommentDidMoveToWindow(UIView *self, SEL _cmd) {
         IGTToast(@"Comment copied");
     };
     UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
-    press.cancelsTouchesInView = NO;
-    [self addGestureRecognizer:press];
-    objc_setAssociatedObject(self, &kCommentGestureKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    press.minimumPressDuration = 0.35; // fires before Instagram's own long-press (0.5 s), which then doesn't start
+    [cell addGestureRecognizer:press];
+    objc_setAssociatedObject(cell, &kCommentGestureKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+%end
+%end
 
 #pragma mark - Threads notifications
 
@@ -97,15 +120,6 @@ static BOOL IGTIsThreadsItem(id o) {
 %end
 %end
 
-%group ProfileButton
-%hook IGProfileViewController
-- (void)viewDidAppear:(BOOL)animated {
-    %orig;
-    IGTUpdateProfileButton(self);
-}
-%end
-%end
-
 #pragma mark - Profile photo zoom (double-tap)
 
 %group Avatar
@@ -132,18 +146,12 @@ static BOOL IGTIsThreadsItem(id o) {
 %ctor {
     if (IGTCanHook(objc_getClass("IGActivityFeedViewController"), @selector(objectsForListAdapter:), @"Threads notifications"))
         %init(Activity);
-    if (IGTCanHook(objc_getClass("IGProfileViewController"), @selector(viewDidAppear:), @"profile IGG button"))
-        %init(ProfileButton);
+    Class header = objc_getClass("_TtC24IGProfileNavigationSwift29IGProfileNavigationHeaderView");
+    if (IGTCanHook(header, @selector(layoutSubviews), @"profile IGG pill"))
+        %init(ProfilePill, IGProfileNavigationHeaderView = header);
+    Class comment = objc_getClass("_TtC14IGCommentCells13IGCommentCell");
+    if (IGTCanHook(comment, @selector(layoutSubviews), @"copy comments"))
+        %init(CopyComments, IGCommentCell = comment);
     if (IGTCanHook(objc_getClass("IGProfileAvatarView"), @selector(layoutSubviews), @"profile photo zoom"))
         %init(Avatar);
-
-    Class comment = objc_getClass("IGCommentGroupTextCell");
-    SEL sel = @selector(didMoveToWindow);
-    if (comment && class_getSuperclass(comment)) {
-        gCommentSuperDidMoveToWindow = (void (*)(id, SEL))class_getMethodImplementation(class_getSuperclass(comment), sel);
-        if (!class_addMethod(comment, sel, (IMP)IGTCommentDidMoveToWindow, "v@:"))
-            IGTLog(@"skipping copy comments: the cell now implements didMoveToWindow itself");
-    } else {
-        IGTLog(@"skipping copy comments hook: not in this Instagram version");
-    }
 }

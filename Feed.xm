@@ -101,20 +101,14 @@ static BOOL IGTIsSponsored(id o) {
     if (!IGTFlag(@"downloadButton")) { button.hidden = YES; return; }
     if (!button) {
         __weak UIView *weakCell = self;
-        button = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+        button = IGTPillButton(@"Download", ^{
             if (weakCell) IGTDownloadMedia(IGTIvar(weakCell, "_post"));
-        }]];
-        [button setImage:[UIImage systemImageNamed:@"arrow.down.circle.fill"] forState:UIControlStateNormal];
-        button.tintColor = UIColor.whiteColor;
+        });
         button.tag = kDownloadButtonTag;
-        button.accessibilityLabel = @"Download";
-        button.layer.shadowOpacity = 0.5;
-        button.layer.shadowRadius = 3;
-        button.layer.shadowOffset = CGSizeZero;
         [self.contentView addSubview:button];
     }
     button.hidden = NO;
-    button.frame = CGRectMake(4, 4, 44, 44); // top-left: top-right holds the carousel counter
+    button.frame = CGRectMake(6, 6, 36, 36); // top-left: top-right holds the carousel counter
     [self.contentView bringSubviewToFront:button];
 }
 %end
@@ -125,18 +119,26 @@ static BOOL IGTIsSponsored(id o) {
 - (void)configureWithMedia:(id)media interactionCountVisibilityHelper:(id)helper {
     %orig;
     objc_setAssociatedObject(self, &kReelMediaKey, media, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (objc_getAssociatedObject(self, &kReelGestureKey)) return;
-    id comment = [self respondsToSelector:@selector(commentButton)] ? [(id<IGTMediaLike>)self commentButton] : nil;
-    if (![comment isKindOfClass:UIView.class]) return;
+}
 
-    __weak UIView *weakUFI = self;
-    IGTBlockTarget *target = [IGTBlockTarget new];
-    target.block = ^(UILongPressGestureRecognizer *g) {
-        if (g.state != UIGestureRecognizerStateBegan || !IGTFlag(@"downloadButton") || !weakUFI) return;
-        IGTDownloadMedia(objc_getAssociatedObject(weakUFI, &kReelMediaKey));
-    };
-    [(UIView *)comment addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)]];
-    objc_setAssociatedObject(self, &kReelGestureKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+// Pill just above the like/comment/share column; tap downloads this reel.
+- (void)layoutSubviews {
+    %orig;
+    UIView *ufi = (UIView *)self;
+    UIView *container = ufi.superview;
+    if (!container) return;
+    UIButton *pill = objc_getAssociatedObject(ufi, &kReelGestureKey);
+    if (!pill) {
+        __weak UIView *weakUFI = ufi;
+        pill = IGTPillButton(@"Download reel", ^{
+            if (weakUFI) IGTDownloadMedia(objc_getAssociatedObject(weakUFI, &kReelMediaKey));
+        });
+        objc_setAssociatedObject(ufi, &kReelGestureKey, pill, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (pill.superview != container) [container addSubview:pill];
+    pill.hidden = !IGTFlag(@"downloadButton") || ufi.hidden || ufi.alpha < 0.05;
+    pill.center = CGPointMake(CGRectGetMidX(ufi.frame), CGRectGetMinY(ufi.frame) - pill.bounds.size.height / 2 - 6);
+    [container bringSubviewToFront:pill];
 }
 %end
 %end
@@ -157,6 +159,7 @@ static BOOL IGTIsSponsored(id o) {
     if (IGTCanHook(objc_getClass("IGFeedItemMediaCell"), @selector(layoutSubviews), @"feed download"))
         %init(FeedDownload);
     Class reelUFI = objc_getClass("_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI");
-    if (IGTCanHook(reelUFI, @selector(configureWithMedia:interactionCountVisibilityHelper:), @"reel download"))
+    if (IGTCanHook(reelUFI, @selector(configureWithMedia:interactionCountVisibilityHelper:), @"reel download")
+        && IGTCanHook(reelUFI, @selector(layoutSubviews), @"reel download"))
         %init(ReelDownload, IGSundialViewerVerticalUFI = reelUFI);
 }

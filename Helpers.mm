@@ -189,3 +189,55 @@ NSString *IGTLongestText(UIView *root) {
     }
     return best;
 }
+
+// IGG's mark: a two-tone capsule pill, drawn in code (no text).
+UIImage *IGTPillImage(void) {
+    static UIImage *image;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(30, 30)];
+        image = [[r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            CGContextRef c = ctx.CGContext;
+            CGContextTranslateCTM(c, 15, 15);
+            CGContextRotateCTM(c, -M_PI_4);
+            const CGFloat length = 27, thick = 12;
+            UIBezierPath *capsule = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(-length / 2, -thick / 2, length, thick)
+                                                               cornerRadius:thick / 2];
+            CGContextSaveGState(c);
+            [capsule addClip];
+            [[UIColor colorWithRed:0.93 green:0.27 blue:0.38 alpha:1] setFill];
+            UIRectFill(CGRectMake(-length / 2, -thick / 2, length / 2, thick));
+            [[UIColor colorWithRed:0.99 green:0.81 blue:0.25 alpha:1] setFill];
+            UIRectFill(CGRectMake(0, -thick / 2, length / 2, thick));
+            [[UIColor colorWithWhite:1 alpha:0.4] setFill]; // glossy highlight
+            UIRectFill(CGRectMake(-length / 2 + 4, -thick / 2 + 2, length - 8, 2.5));
+            CGContextRestoreGState(c);
+            [[UIColor colorWithWhite:0 alpha:0.35] setStroke];
+            capsule.lineWidth = 1.2;
+            [capsule stroke];
+        }] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    });
+    return image;
+}
+
+UIButton *IGTPillButton(NSString *label, void (^tap)(void)) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom primaryAction:[UIAction actionWithHandler:^(UIAction *a) { tap(); }]];
+    [b setImage:IGTPillImage() forState:UIControlStateNormal];
+    b.accessibilityLabel = label;
+    b.layer.shadowOpacity = 0.35;
+    b.layer.shadowRadius = 3;
+    b.layer.shadowOffset = CGSizeZero;
+    b.frame = CGRectMake(0, 0, 36, 36);
+    return b;
+}
+
+// Image for an app icon name from CFBundleAlternateIcons ("" = the primary icon).
+UIImage *IGTAppIconImage(NSString *name) {
+    NSDictionary *icons = NSBundle.mainBundle.infoDictionary[@"CFBundleIcons"];
+    NSDictionary *entry = name.length ? icons[@"CFBundleAlternateIcons"][name] : icons[@"CFBundlePrimaryIcon"];
+    for (NSString *file in [entry[@"CFBundleIconFiles"] reverseObjectEnumerator]) {
+        UIImage *img = [UIImage imageNamed:file];
+        if (img) return img;
+    }
+    return name.length ? [UIImage imageNamed:name] : nil;
+}
