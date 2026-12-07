@@ -45,7 +45,8 @@ static CGPoint IGTTrailingAnchor(UIView *header, NSArray<UIView *> *skip) {
 static void IGTLayoutFollowLabel(UIView *header, UIViewController *profile, CGPoint anchor) {
     UILabel *label = (UILabel *)[header viewWithTag:kFollowLabelTag];
     id user = [profile respondsToSelector:@selector(user)] ? [profile performSelector:@selector(user)] : nil;
-    id follows = IGTSafeValue(user, @"followsCurrentUser");
+    // 458 moved it into friendshipStatus (IGAPIRelationshipInfoDict.followedBy); older builds had it on the user.
+    id follows = IGTSafeValue(IGTSafeValue(user, @"friendshipStatus"), @"followedBy") ?: IGTSafeValue(user, @"followsCurrentUser");
     if (!IGTFlag(@"followsYouLabel") || ![follows isKindOfClass:NSNumber.class]) { label.hidden = YES; return; }
     if (!label) {
         label = [UILabel new];

@@ -111,11 +111,12 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                    @{ @"key": @"openLinksInBrowser", @"title": @"Open web links in Safari", @"default": @YES },
                ] },
             @{ @"title": @"Followers",
-               @"footer": @"To scan, open your Followers (and Following) list and scroll to the bottom. Each scan is compared with the last. Nothing is sent anywhere.",
+               @"footer": @"IGG checks your followers once a day while Instagram is open, slowly, like scrolling the list. Accounts over 10,000 followers can't be tracked. Nothing is sent anywhere.",
                @"items": @[
                    @{ @"key": @"followsYouLabel", @"title": @"Show \"Follows you\" on profiles", @"default": @YES },
                    @{ @"key": @"followTracker", @"title": @"Track unfollowers", @"default": @YES },
                    @{ @"key": @"followReport", @"title": @"Unfollowers and not following back", @"action": @YES },
+                   @{ @"key": @"followScanNow", @"title": @"Check now", @"action": @YES },
                    @{ @"key": @"followReset", @"title": @"Reset follower data", @"action": @YES },
                ] },
             @{ @"title": @"Tab bar",
@@ -292,6 +293,7 @@ static void IGTSet(NSString *key, id value) {
         return;
     }
     if ([item[@"key"] isEqualToString:@"followReport"]) { IGTShowFollowReport(self.navigationController); return; }
+    if ([item[@"key"] isEqualToString:@"followScanNow"]) { IGTRunFollowScan(YES); return; }
     if ([item[@"key"] isEqualToString:@"followReset"]) {
         IGTConfirm(@"Delete all saved follower scans?", @"Delete", ^{ IGTResetFollowData(); IGTToast(@"Follower data deleted"); });
         return;

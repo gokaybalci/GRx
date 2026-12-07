@@ -59,6 +59,7 @@ void IGTRebindSymbols(const IGTRebinding *rebindings, int count);
 // Unfollower tracker (Follows.xm)
 void IGTShowFollowReport(UINavigationController *nav);
 void IGTResetFollowData(void);
+void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check now"
 
 // Instagram model selectors we call (verified in 457.0.0; always respondsToSelector-guarded).
 @protocol IGTMediaLike <NSObject>

@@ -1,13 +1,10 @@
-// Unfollower tracker. Passive: IGG only records the users Instagram already shows you while you scroll
-// your own Followers or Following list to the end; it makes no requests of its own. Each complete scan
-// is compared with the previous one. Data stays on the device in Documents/IGG-follows.json.
+// Unfollower tracker. Once a day, while Instagram is open, IGG loads your own Followers and Following
+// lists through Instagram's own list loader (your normal login, one page every few seconds), and
+// compares each complete list with the previous one. Lists over kIGTFollowLimit are skipped: loading
+// them would take too long and trip Instagram's rate limits. Data stays in Documents/IGG-follows.json.
 #import "IGT.h"
 
-@interface IGFollowListViewController : UIViewController
-- (NSInteger)followListType;
-@end
-
-static char kScanKey, kScanDoneKey;
+static const NSUInteger kIGTFollowLimit = 10000;
 static NSMutableDictionary *gFollows; // main thread only
 
 static NSURL *IGTFollowsFile(void) {
@@ -50,7 +47,7 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
     NSMutableDictionary *data = IGTFollowsData();
     NSMutableDictionary *entry = [data[typeKey] mutableCopy] ?: [NSMutableDictionary dictionary];
     NSDictionary *previous = entry[@"snapshot"];
-    NSString *message;
+    NSString *message = nil;
     if ([previous isKindOfClass:NSDictionary.class]) {
         NSMutableDictionary *lost = [NSMutableDictionary dictionary], *gained = [NSMutableDictionary dictionary];
         for (NSString *pk in previous) if (!scan[pk]) lost[pk] = previous[pk];
@@ -61,57 +58,136 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
             while (changes.count > 50) [changes removeLastObject];
             entry[@"changes"] = changes;
         }
-        message = [name isEqualToString:@"Followers"]
-            ? [NSString stringWithFormat:@"%lu unfollowed you · %lu new followers", (unsigned long)lost.count, (unsigned long)gained.count]
-            : [NSString stringWithFormat:@"Following: %lu removed · %lu added", (unsigned long)lost.count, (unsigned long)gained.count];
-    } else {
-        message = [NSString stringWithFormat:@"Saved %lu %@. Scan again later to see changes.", (unsigned long)scan.count, name.lowercaseString];
+        if (lost.count && [name isEqualToString:@"Followers"])
+            message = [NSString stringWithFormat:@"%lu unfollowed you · see IGG settings › Followers", (unsigned long)lost.count];
     }
     entry[@"snapshot"] = scan;
     entry[@"name"] = name;
     entry[@"date"] = IGTNow();
+    for (NSString *key in data.allKeys) // older versions keyed lists by Instagram's list type number
+        if (![key isEqualToString:typeKey] && [data[key] isKindOfClass:NSDictionary.class] && [data[key][@"name"] isEqualToString:name])
+            [data removeObjectForKey:key];
     data[typeKey] = entry;
     IGTSaveFollows();
-    IGTToast(message);
+    if (message) IGTToast(message);
     IGTLog(@"follow scan saved: %@ (%lu users)", name, (unsigned long)scan.count);
 }
 
-static void IGTTrackFollowList(IGFollowListViewController *vc, NSArray *objects) {
-    NSString *myPK = [NSUserDefaults.standardUserDefaults stringForKey:@"igg.myPK"];
-    id contextPK = IGTIvar(vc, "_contextPK");
-    if (!myPK || ![[contextPK description] isEqualToString:myPK]) return; // only your own lists
-    if (![vc respondsToSelector:@selector(followListType)] || objc_getAssociatedObject(vc, &kScanDoneKey)) return;
+#pragma mark - Scanner
 
-    NSMutableDictionary *scan = objc_getAssociatedObject(vc, &kScanKey);
-    if (!scan) {
-        scan = [NSMutableDictionary dictionary];
-        objc_setAssociatedObject(vc, &kScanKey, scan, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+// Instagram's paginated user-list loader (verified in 458.0.0).
+@interface IGTUserListSource : NSObject
+- (instancetype)initWithUserSession:(id)session fetchPath:(NSString *)path endpointLoggingIdentifier:(NSString *)ident;
+- (void)setDelegate:(id)delegate;
+- (void)fetchData;
+- (void)fetchMoreData;
+- (NSArray *)allResults;
+- (BOOL)moreUsersAvailable;
+@end
+
+// Any view controller holding Instagram's IGUserSession (the tab bar controller has one).
+static id IGTFindUserSession(void) {
+    NSMutableArray<UIViewController *> *queue = [NSMutableArray array];
+    if (IGTKeyWindow().rootViewController) [queue addObject:IGTKeyWindow().rootViewController];
+    while (queue.count) {
+        UIViewController *vc = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        id session = IGTIvar(vc, "_userSession");
+        if (session) return session;
+        [queue addObjectsFromArray:vc.childViewControllers];
+        if (vc.presentedViewController) [queue addObject:vc.presentedViewController];
     }
-    NSUInteger followsMe = 0;
-    for (id o in objects) {
+    return nil;
+}
+
+@interface IGTFollowScanner : NSObject
+@property (nonatomic, strong) IGTUserListSource *source;
+@property (nonatomic, copy) NSString *name;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *scan;
+@property (nonatomic, copy) void (^done)(BOOL ok);
+@end
+
+@implementation IGTFollowScanner
++ (instancetype)scanList:(NSString *)name session:(id)session pk:(NSString *)pk done:(void (^)(BOOL ok))done {
+    IGTFollowScanner *s = [self new];
+    s.name = name;
+    s.done = done;
+    s.scan = [NSMutableDictionary dictionary];
+    NSString *path = [NSString stringWithFormat:@"/friendships/%@/%@/", pk, name.lowercaseString];
+    s.source = [[objc_getClass("IGUserListNetworkDataSource") alloc] initWithUserSession:session fetchPath:path
+                                                               endpointLoggingIdentifier:@"igg_follow_tracker"];
+    [s.source setDelegate:s];
+    IGTLog(@"follow scan started: %@", name);
+    [s.source fetchData];
+    return s;
+}
+
+- (void)finish:(BOOL)ok why:(NSString *)why {
+    if (!self.done) return;
+    IGTLog(@"follow scan %@: %@ (%lu users)", ok ? @"finished" : @"stopped", why, (unsigned long)self.scan.count);
+    if (ok) IGTCommitScan(self.name, self.name, self.scan);
+    void (^done)(BOOL) = self.done;
+    self.done = nil;
+    [self.source setDelegate:nil];
+    done(ok);
+}
+
+- (void)dataSourceDidFinishLoading:(id)source {
+    for (id o in [self.source allResults]) {
         id user = IGTSafeValue(o, @"pk") ? o : IGTSafeValue(o, @"user");
         NSString *pk = [IGTSafeValue(user, @"pk") description];
         id username = IGTSafeValue(user, @"username");
-        if (!pk.length || ![username isKindOfClass:NSString.class]) continue;
-        scan[pk] = username;
-        if ([IGTSafeValue(user, @"followsCurrentUser") boolValue]) followsMe++;
+        if (pk.length && [username isKindOfClass:NSString.class]) self.scan[pk] = username;
     }
-    if (!IGTBoolIvar(vc, "_reachedUserListEnd") || !scan.count) return;
+    if (self.scan.count > kIGTFollowLimit) return [self finish:NO why:@"over the limit"];
+    if (![self.source moreUsersAvailable]) return [self finish:YES why:@"complete"];
+    // Slow on purpose: a person scrolling loads a page every few seconds, and so does IGG.
+    double delay = 2.5 + arc4random_uniform(2000) / 1000.0;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self.done) [self.source fetchMoreData];
+    });
+}
 
-    // Which list is this? Prefer matching the profile counts; fall back to "do they follow me".
-    NSInteger followers = [IGTIvar(vc, "_followerUserCount") integerValue];
-    NSInteger following = [IGTIvar(vc, "_followingUserCount") integerValue];
-    NSInteger n = scan.count;
-    BOOL isFollowers = (followers > 0 && following > 0 && labs(followers - following) > MAX(followers, following) / 30)
-        ? labs(n - followers) <= labs(n - following)
-        : followsMe > n * 0.8;
-    NSInteger expected = isFollowers ? followers : following;
-    if (expected > 0 && n < expected * 0.97) { // filtered by search, or not fully loaded: don't save a partial list
-        IGTLog(@"follow scan incomplete: %ld of %ld", (long)n, (long)expected);
-        return;
+- (void)dataSourceDidFailLoad:(id)source { [self finish:NO why:@"Instagram returned an error"]; }
+- (void)dataSourceDidStartLoading:(id)source {}
+- (void)dataSourceDidReceiveNetworkResponse:(id)source {}
+
+// Other delegate calls Instagram may make (void, objects only) are ignored instead of crashing.
+- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel {
+    return [super methodSignatureForSelector:sel] ?: [NSMethodSignature signatureWithObjCTypes:"v@:@@@"];
+}
+- (void)forwardInvocation:(NSInvocation *)inv {}
+@end
+
+static IGTFollowScanner *gScanner;
+
+// Followers, then Following. `manual` skips the once-a-day check and reports the result.
+void IGTRunFollowScan(BOOL manual) {
+    if (gScanner || !IGTFlag(@"followTracker") || !objc_getClass("IGUserListNetworkDataSource")) return;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSDate *last = [d objectForKey:@"igg.followScanDone"], *tried = [d objectForKey:@"igg.followScanTried"];
+    if (!manual && ((last && -last.timeIntervalSinceNow < 24 * 3600) || (tried && -tried.timeIntervalSinceNow < 3600))) return;
+    id session = IGTFindUserSession();
+    NSString *pk = [IGTSafeValue(session, @"pk") description] ?: [d stringForKey:@"igg.myPK"];
+    if (!session || !pk.length) { if (manual) IGTToast(@"Open your profile once, then try again"); return; }
+    id me = IGTSafeValue(session, @"user");
+    for (NSString *key in @[@"followerCount", @"followingCount"]) {
+        if ([IGTSafeValue(me, key) unsignedIntegerValue] > kIGTFollowLimit) {
+            IGTLog(@"follow scan skipped: %@ over %lu", key, (unsigned long)kIGTFollowLimit);
+            if (manual) IGTToast([NSString stringWithFormat:@"Too many followers to track (limit %lu)", (unsigned long)kIGTFollowLimit]);
+            return;
+        }
     }
-    objc_setAssociatedObject(vc, &kScanDoneKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    IGTCommitScan([@([vc followListType]) stringValue], isFollowers ? @"Followers" : @"Following", scan);
+    [d setObject:NSDate.date forKey:@"igg.followScanTried"];
+    if (manual) IGTToast(@"Checking followers in the background…");
+    gScanner = [IGTFollowScanner scanList:@"Followers" session:session pk:pk done:^(BOOL ok) {
+        if (!ok) { gScanner = nil; if (manual) IGTToast(@"Follower check stopped. Try again later."); return; }
+        gScanner = [IGTFollowScanner scanList:@"Following" session:session pk:pk done:^(BOOL ok2) {
+            gScanner = nil;
+            if (ok2) [d setObject:NSDate.date forKey:@"igg.followScanDone"];
+            if (manual) IGTToast(ok2 ? @"Follower check done" : @"Follower check stopped. Try again later.");
+        }];
+    }];
 }
 
 #pragma mark - Report screen
@@ -142,16 +218,16 @@ static void IGTTrackFollowList(IGFollowListViewController *vc, NSArray *objects)
     [notBack sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) { return [a[0] compare:b[0]]; }];
 
     NSString *(^when)(NSDictionary *, NSString *) = ^NSString *(NSDictionary *e, NSString *label) {
-        return e ? [NSString stringWithFormat:@"%@: %lu, last scan %@", label, (unsigned long)[e[@"snapshot"] count],
+        return e ? [NSString stringWithFormat:@"%@: %lu, last check %@", label, (unsigned long)[e[@"snapshot"] count],
                     [e[@"date"] substringToIndex:MIN((NSUInteger)10, [e[@"date"] length])]]
-                 : [NSString stringWithFormat:@"%@: not scanned yet", label];
+                 : [NSString stringWithFormat:@"%@: not checked yet", label];
     };
     self.sections = @[
         @{ @"title": @"Unfollowed you", @"rows": unfollowed,
-           @"footer": @"Open your Followers list and scroll to the bottom to scan. Each scan is compared with the last one." },
+           @"footer": @"IGG checks once a day while Instagram is open, and compares with the last check." },
         @{ @"title": @"New followers", @"rows": newFollowers },
         @{ @"title": @"Don't follow you back", @"rows": notBack,
-           @"footer": [NSString stringWithFormat:@"%@\n%@\nScan your Following list too for this section.",
+           @"footer": [NSString stringWithFormat:@"%@\n%@",
                        when(followers, @"Followers"), when(following, @"Following")] },
     ];
     [self.tableView reloadData];
@@ -193,17 +269,10 @@ void IGTShowFollowReport(UINavigationController *nav) {
     [nav pushViewController:[IGTFollowReportController new] animated:YES];
 }
 
-%group FollowTracker
-%hook IGFollowListViewController
-- (NSArray *)objectsForListAdapter:(id)adapter {
-    NSArray *objects = %orig;
-    if (IGTFlag(@"followTracker") && [objects isKindOfClass:NSArray.class]) IGTTrackFollowList(self, objects);
-    return objects;
-}
-%end
-%end
-
 %ctor {
-    if (IGTCanHook(objc_getClass("IGFollowListViewController"), @selector(objectsForListAdapter:), @"unfollower tracker"))
-        %init(FollowTracker);
+    // First check about half a minute after Instagram opens or comes back, once a day.
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil
+                                                     queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ IGTRunFollowScan(NO); });
+    }];
 }
