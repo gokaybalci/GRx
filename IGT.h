@@ -48,7 +48,8 @@ id IGTSafeValue(id obj, NSString *key); // KVC that returns nil instead of throw
 // Stories (Privacy.xm): mark the story most recently kept unseen as seen.
 void IGTMarkCurrentStorySeen(BOOL quiet);
 
-// Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items).
+// Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items);
+// asks "Best quality" or "Smaller file" first when a video has more than one quality.
 void IGTDownloadMedia(id media);
 
 // Redirect C function calls by symbol name in every image but IGG's (Rebind.mm).
@@ -68,6 +69,7 @@ void IGTResetFollowData(void);
 - (id)sponsoredPostInfo;
 - (id)imageURLForWidth:(double)width;
 - (id)videoURLForCurrentNetworkConditions;
+- (id)videoVersions;
 - (id)buttons;
 - (id)commentButton;
 - (id)currentStoryItem;
