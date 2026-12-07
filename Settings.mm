@@ -119,6 +119,7 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
             @{ @"title": @"Debug",
                @"footer": @"Share log sends IGG.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes.",
                @"items": @[
+                   @{ @"key": @"floatingButton", @"title": @"Floating IGG button (drag to move)", @"default": @YES },
                    @{ @"key": @"launchBanner", @"title": @"Show the IGG banner at launch", @"default": @YES },
                    @{ @"key": @"debugLogging", @"title": @"Log screen changes and feed item types", @"default": @NO },
                    @{ @"key": @"shareLog", @"title": @"Share log", @"action": @YES },
@@ -285,6 +286,73 @@ void IGTOpenSettings(void) {
                       animated:YES completion:nil];
 }
 
+#pragma mark - Floating button
+
+// A window of its own above Instagram's, so nothing Instagram draws can cover the button.
+// It only takes touches that land on the button; everything else falls through to Instagram.
+@interface IGTButtonWindow : UIWindow
+@property (nonatomic, strong) UIButton *button;
+@end
+
+@implementation IGTButtonWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    return (hit && hit != self && !self.button.hidden) ? hit : nil;
+}
+@end
+
+static IGTButtonWindow *gButtonWindow;
+static NSString *const kButtonXKey = @"igg.button.x", *const kButtonYKey = @"igg.button.y";
+
+static void IGTUpdateFloatingButton(void) {
+    gButtonWindow.button.hidden = !IGTFlag(@"floatingButton");
+}
+
+static void IGTInstallFloatingButton(UIWindowScene *scene) {
+    if (gButtonWindow || !scene) return;
+    gButtonWindow = [[IGTButtonWindow alloc] initWithWindowScene:scene];
+    gButtonWindow.windowLevel = UIWindowLevelNormal + 10;
+    gButtonWindow.backgroundColor = UIColor.clearColor;
+
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom primaryAction:[UIAction actionWithHandler:^(UIAction *a) { IGTOpenSettings(); }]];
+    [b setTitle:@"IGG" forState:UIControlStateNormal];
+    b.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightHeavy];
+    b.backgroundColor = [UIColor colorWithRed:0.35 green:0.2 blue:0.75 alpha:0.9];
+    b.layer.cornerRadius = 24;
+    b.layer.shadowOpacity = 0.3;
+    b.layer.shadowRadius = 4;
+    b.accessibilityLabel = @"IGG settings";
+    CGRect bounds = scene.coordinateSpace.bounds;
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    CGFloat x = [d objectForKey:kButtonXKey] ? [d doubleForKey:kButtonXKey] : bounds.size.width - 40;
+    CGFloat y = [d objectForKey:kButtonYKey] ? [d doubleForKey:kButtonYKey] : bounds.size.height * 0.6;
+    b.frame = CGRectMake(0, 0, 48, 48);
+    b.center = CGPointMake(MIN(MAX(x, 24), bounds.size.width - 24), MIN(MAX(y, 60), bounds.size.height - 60));
+
+    IGTBlockTarget *drag = [IGTBlockTarget new];
+    __weak UIButton *weakButton = b;
+    drag.block = ^(UIPanGestureRecognizer *pan) {
+        UIButton *btn = weakButton;
+        CGPoint t = [pan translationInView:btn.superview];
+        btn.center = CGPointMake(btn.center.x + t.x, btn.center.y + t.y);
+        [pan setTranslation:CGPointZero inView:btn.superview];
+        if (pan.state == UIGestureRecognizerStateEnded) {
+            [NSUserDefaults.standardUserDefaults setDouble:btn.center.x forKey:kButtonXKey];
+            [NSUserDefaults.standardUserDefaults setDouble:btn.center.y forKey:kButtonYKey];
+        }
+    };
+    [b addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:drag action:@selector(fire:)]];
+    objc_setAssociatedObject(b, &kButtonXKey, drag, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+    gButtonWindow.button = b;
+    [gButtonWindow addSubview:b];
+    gButtonWindow.hidden = NO; // visible without becoming key, so Instagram keeps keyboard focus
+    IGTUpdateFloatingButton();
+    [NSNotificationCenter.defaultCenter addObserverForName:IGTSettingsChangedNotification object:nil
+                                                     queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *n) { IGTUpdateFloatingButton(); }];
+}
+
 #pragma mark - Startup
 
 static char kWindowGestureKey;
@@ -292,7 +360,7 @@ static char kWindowGestureKey;
 // Proof that IGG loaded, and a way into settings that needs no Instagram hook: tap the banner.
 static void IGTShowLaunchBanner(UIWindow *window) {
     UILabel *banner = [UILabel new];
-    banner.text = [NSString stringWithFormat:@"IGG %@ · %d hooks on, %d skipped · Tap for settings",
+    banner.text = [NSString stringWithFormat:@"IGG %@ · %d hooks on, %d skipped · Tap here or the IGG button for settings",
                    @IGG_VERSION, gIGTHooksOn, gIGTHooksSkipped];
     banner.textColor = UIColor.whiteColor;
     banner.backgroundColor = [UIColor colorWithRed:0.35 green:0.2 blue:0.75 alpha:0.95];
@@ -317,7 +385,9 @@ static void IGTShowLaunchBanner(UIWindow *window) {
 
 // Appearance override, plus the 3-finger long-press fallback that works even if every hook is skipped.
 static void IGTSetUpWindow(UIWindow *w) {
+    if ([w isKindOfClass:IGTButtonWindow.class]) return;
     IGTApplyAppearance(w);
+    IGTInstallFloatingButton(w.windowScene);
     static BOOL bannerShown;
     if (!bannerShown && IGTFlag(@"launchBanner")) {
         bannerShown = YES;
