@@ -4,6 +4,7 @@ usage: python3 -I tools/build_ipa.py IN.ipa IGG.dylib OUT.ipa [--strip NAME ...]
 
 --strip NAME removes a previously injected tweak (case-insensitive name match): its load commands
 in every binary, its files in the app and PlugIns, its alternate icons and its URL schemes.
+Instagram's alternate app icons are replaced with IGG's own from icons/ (tools/make_icons.py).
 The output is unsigned; Feather signs it.
 """
 import argparse
@@ -20,6 +21,8 @@ MH_MAGIC_64 = 0xFEEDFACF
 LOAD_DYLIB_CMDS = {0xC, 0x80000018, 0x8000001F, 0x80000023}  # LOAD, WEAK, REEXPORT, LAZY
 LC_SEGMENT_64 = 0x19
 INJECT_PATH = '@rpath/IGG.dylib'  # Instagram's rpath includes @executable_path/Frameworks
+ICONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons')
+ICON_SUFFIXES = ('@2x', '@3x', '-iPad@2x', '-iPadPro@2x')  # same layout as Instagram's own alternates
 
 
 def dylib_name(data, off, cmdsize):
@@ -91,6 +94,32 @@ def clean_plist(path, strip):
         plistlib.dump(p, f, fmt=fmt)
 
 
+def replace_icons(app):
+    """Delete the IPA's alternate icons (plist entries and PNGs) and install the ones in icons/."""
+    path = os.path.join(app, 'Info.plist')
+    with open(path, 'rb') as f:
+        raw = f.read()
+    fmt = plistlib.FMT_BINARY if raw.startswith(b'bplist') else plistlib.FMT_XML
+    p = plistlib.loads(raw)
+    names = sorted(f[:-len('@3x.png')] for f in os.listdir(ICONS_DIR) if f.endswith('@3x.png'))
+    ours = {n: {'CFBundleIconFiles': [n + s for s in ICON_SUFFIXES]} for n in names}
+    for key in ('CFBundleIcons', 'CFBundleIcons~ipad'):
+        if key not in p:
+            continue
+        for entry in p[key].get('CFBundleAlternateIcons', {}).values():
+            for f in entry.get('CFBundleIconFiles', []):
+                for png in (f + '.png', f + '~ipad.png'):
+                    if os.path.exists(os.path.join(app, png)):
+                        os.remove(os.path.join(app, png))
+        p[key]['CFBundleAlternateIcons'] = ours
+    with open(path, 'wb') as f:
+        plistlib.dump(p, f, fmt=fmt)
+    for n in names:
+        for s in ICON_SUFFIXES:
+            shutil.copy2(os.path.join(ICONS_DIR, n + s + '.png'), app)
+    print('alternate icons:', ', '.join(names))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('ipa')
@@ -124,6 +153,7 @@ def main():
                         for c in patch_macho(full, strip, None):
                             print(os.path.relpath(full, app) + ':', c)
 
+        replace_icons(app)
         os.makedirs(os.path.join(app, 'Frameworks'), exist_ok=True)
         shutil.copy2(args.dylib, os.path.join(app, 'Frameworks', 'IGG.dylib'))
         for c in patch_macho(os.path.join(app, exe), strip, INJECT_PATH):
