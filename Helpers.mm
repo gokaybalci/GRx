@@ -241,3 +241,21 @@ UIImage *IGTAppIconImage(NSString *name) {
     }
     return name.length ? [UIImage imageNamed:name] : nil;
 }
+
+// KVC read that never throws: Instagram's models generate some getters at runtime and drop others.
+id IGTSafeValue(id obj, NSString *key) {
+    if (!obj) return nil;
+    @try {
+        return [obj valueForKey:key];
+    } @catch (NSException *e) {
+        return nil;
+    }
+}
+
+// BOOL ivar by name, or NO if missing or not a BOOL.
+BOOL IGTBoolIvar(id obj, const char *name) {
+    Ivar iv = obj ? class_getInstanceVariable(object_getClass(obj), name) : NULL;
+    const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
+    if (!type || (type[0] != 'B' && type[0] != 'c')) return NO;
+    return *(BOOL *)((uint8_t *)(__bridge void *)obj + ivar_getOffset(iv));
+}

@@ -33,6 +33,8 @@ deliberately not built (⛔).
 | `Appearance.xm` | App font, pure black |
 | `ChatThemes.xm` | Chat theme recoloring |
 | `Downloader.mm` | Saves an `IGMedia` (every carousel item) to Photos |
+| `Follows.xm` | Unfollower tracker (passive scans of your own Followers/Following lists) and its report |
+| `Keychain.mm` | Keychain fix for sideloading (drops Meta's access group via dyld interposing) |
 | `Helpers.mm`, `IGT.h` | Shared helpers and declarations |
 | `tools/objc_dump.py` | Lists ObjC classes, methods, category methods and ivars in an Instagram build (handles chained fixups, which `llvm-objdump` does not) |
 
@@ -81,6 +83,9 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 | Pure black | `UIView` | `setBackgroundColor:` (only dynamic colors that are dark gray in dark mode) |
 | Chat theme paint | `IGDirectThreadViewController` | `viewDidLayoutSubviews` (background under the message list, accent tint) |
 | Chat themes | `IGDirectThreadThemeProvider` | `themeForThreadAppearance:…`, `themeForThreadMessageAppearance:metadata:`; rebuilt via `IGDirectThreadTheme +_themeByResolvingInterfaceStyle:…` |
+| Follows-you label | `IGProfileViewController -user` → `followsCurrentUser` (KVC), shown in the profile header |
+| Unfollower tracker | `IGFollowListViewController` | `objectsForListAdapter:`; ivars `_contextPK`, `_followListType`, `_reachedUserListEnd`, `_followerUserCount`, `_followingUserCount` |
+| Keychain fix | `SecItemAdd/CopyMatching/Update/Delete` | `__DATA,__interpose` |
 | Media model | `IGMedia` → `IGPhoto`, `IGVideo` | `items`, `photo`, `video`, `sponsoredPostInfo`; `imageURLForWidth:`; `videoURLForCurrentNetworkConditions` |
 
 Regenerate method lists for a new Instagram version:

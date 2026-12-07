@@ -110,6 +110,14 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
                    @{ @"key": @"profilePhotoZoom", @"title": @"Double-tap a profile photo to enlarge it", @"default": @YES },
                    @{ @"key": @"openLinksInBrowser", @"title": @"Open web links in Safari", @"default": @YES },
                ] },
+            @{ @"title": @"Followers",
+               @"footer": @"To scan, open your Followers (and Following) list and scroll to the bottom. Each scan is compared with the last. Nothing is sent anywhere.",
+               @"items": @[
+                   @{ @"key": @"followsYouLabel", @"title": @"Show \"Follows you\" on profiles", @"default": @YES },
+                   @{ @"key": @"followTracker", @"title": @"Track unfollowers", @"default": @YES },
+                   @{ @"key": @"followReport", @"title": @"Unfollowers and not following back", @"action": @YES },
+                   @{ @"key": @"followReset", @"title": @"Reset follower data", @"action": @YES },
+               ] },
             @{ @"title": @"Tab bar",
                @"items": @[
                    @{ @"key": @"hideTabExplore", @"title": @"Hide Explore", @"default": @NO },
@@ -120,6 +128,7 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
             @{ @"title": @"Debug",
                @"footer": @"Share log sends IGG.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes.",
                @"items": @[
+                   @{ @"key": @"keychainFix", @"title": @"Keep me logged in (keychain fix)", @"default": @YES },
                    @{ @"key": @"launchBanner", @"title": @"Show the IGG banner at launch", @"default": @YES },
                    @{ @"key": @"debugLogging", @"title": @"Log screen changes and feed item types", @"default": @NO },
                    @{ @"key": @"shareLog", @"title": @"Share log", @"action": @YES },
@@ -279,6 +288,11 @@ static void IGTSet(NSString *key, id value) {
         UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[log] applicationActivities:nil];
         share.popoverPresentationController.sourceView = [tv cellForRowAtIndexPath:ip];
         [self presentViewController:share animated:YES completion:nil];
+        return;
+    }
+    if ([item[@"key"] isEqualToString:@"followReport"]) { IGTShowFollowReport(self.navigationController); return; }
+    if ([item[@"key"] isEqualToString:@"followReset"]) {
+        IGTConfirm(@"Delete all saved follower scans?", @"Delete", ^{ IGTResetFollowData(); IGTToast(@"Follower data deleted"); });
         return;
     }
     if (!item[@"choices"]) return;

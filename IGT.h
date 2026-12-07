@@ -36,6 +36,8 @@ NSString *IGTLongestText(UIView *root);
 
 // Object ivar by name, or nil if missing or not an object.
 id IGTIvar(id obj, const char *name);
+BOOL IGTBoolIvar(id obj, const char *name);
+id IGTSafeValue(id obj, NSString *key); // KVC that returns nil instead of throwing
 
 // Retains a block as a gesture/control target.
 @interface IGTBlockTarget : NSObject
@@ -48,6 +50,10 @@ void IGTMarkCurrentStorySeen(BOOL quiet);
 
 // Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items).
 void IGTDownloadMedia(id media);
+
+// Unfollower tracker (Follows.xm)
+void IGTShowFollowReport(UINavigationController *nav);
+void IGTResetFollowData(void);
 
 // Instagram model selectors we call (verified in 457.0.0; always respondsToSelector-guarded).
 @protocol IGTMediaLike <NSObject>
