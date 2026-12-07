@@ -378,5 +378,5 @@ __attribute__((constructor)) static void IGTSettingsInit(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil
                                                      queue:NSOperationQueue.mainQueue
                                                 usingBlock:^(NSNotification *n) { IGTSetUpWindow(n.object); }];
-    IGTLog(@"loaded, Instagram %@", NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]);
+    IGTLog(@"loaded, IGG %s, Instagram %@", IGG_VERSION, NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]);
 }

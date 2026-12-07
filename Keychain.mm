@@ -67,6 +67,24 @@ static OSStatus IGTSecItemDelete(CFDictionaryRef query) {
     return status;
 }
 
+// Public in macOS Security, exported (but without headers) on iOS.
+typedef struct __SecTask *SecTaskRef;
+extern "C" SecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
+extern "C" CFTypeRef SecTaskCopyValueForEntitlement(SecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
+
+// Log what the re-signed app may share with its extensions (notifications need a shared keychain group or app group).
+static void IGTLogSigning(void) {
+    SecTaskRef task = SecTaskCreateFromSelf(kCFAllocatorDefault);
+    if (!task) return;
+    NSMutableArray *parts = [NSMutableArray array];
+    for (NSString *key in @[ @"application-identifier", @"keychain-access-groups", @"com.apple.security.application-groups" ]) {
+        id value = CFBridgingRelease(SecTaskCopyValueForEntitlement(task, (__bridge CFStringRef)key, NULL));
+        [parts addObject:[NSString stringWithFormat:@"%@=%@", key, [value isKindOfClass:NSArray.class] ? [value componentsJoinedByString:@","] : value]];
+    }
+    CFRelease(task);
+    IGTLog(@"signing: %@", [parts componentsJoinedByString:@" "]);
+}
+
 __attribute__((constructor)) static void IGTKeychainInit(void) {
     static const IGTRebinding rebindings[] = {
         { "SecItemAdd", (void *)IGTSecItemAdd },
@@ -75,6 +93,7 @@ __attribute__((constructor)) static void IGTKeychainInit(void) {
         { "SecItemDelete", (void *)IGTSecItemDelete },
     };
     IGTRebindSymbols(rebindings, 4);
+    IGTLogSigning();
 }
 
 // dyld rebinds every other image's calls to these functions; calls from this file still reach the originals.
