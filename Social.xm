@@ -89,6 +89,8 @@ static void IGTLayoutProfilePill(UIView *header) {
     if (!pill) {
         pill = IGTPillButton(@"IGG settings", ^{ IGTOpenSettings(); });
         pill.tag = kProfileButtonTag;
+        pill.tintColor = UIColor.labelColor; // match Instagram's header icons in light and dark mode
+        pill.layer.shadowOpacity = 0;
         [header addSubview:pill];
     }
     pill.hidden = NO;
