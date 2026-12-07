@@ -1,6 +1,8 @@
 // App-group fix for sideloading: Feather strips the app-group entitlement, so Instagram's shared
-// container (used by the app and its extensions) comes back nil and whatever it keeps there is lost
-// between launches. Give it a private folder inside the app's own container instead.
+// container and shared settings (used by the app and its extensions) stop persisting: the folder comes
+// back nil, and writes to a "group.…" NSUserDefaults suite are dropped. Instagram keeps which account
+// is signed in there, so it shows the "Continue as …" screen on every launch. Redirect both into the
+// app's own container.
 #import "IGT.h"
 
 %group AppGroups
@@ -19,7 +21,24 @@
 %end
 %end
 
+%group GroupDefaults
+%hook NSUserDefaults
+- (instancetype)initWithSuiteName:(NSString *)suite {
+    if (![suite hasPrefix:@"group."] || !IGTFlag(@"keychainFix")) return %orig;
+    // A plain (non-group) suite lives in the app's own Library/Preferences, which always persists.
+    static NSMutableSet *logged;
+    if (!logged) logged = [NSMutableSet set];
+    @synchronized (logged) {
+        if (![logged containsObject:suite]) { [logged addObject:suite]; IGTLog(@"app group defaults redirected (%@)", suite); }
+    }
+    return %orig([@"igg." stringByAppendingString:suite]);
+}
+%end
+%end
+
 %ctor {
     if (IGTCanHook(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:), @"app group fix"))
         %init(AppGroups);
+    if (IGTCanHook(NSUserDefaults.class, @selector(initWithSuiteName:), @"app group defaults"))
+        %init(GroupDefaults);
 }

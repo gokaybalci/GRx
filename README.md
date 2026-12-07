@@ -35,7 +35,7 @@ deliberately not built (⛔).
 | `Downloader.mm` | Saves an `IGMedia` (every carousel item) to Photos |
 | `Follows.xm` | Unfollower tracker (passive scans of your own Followers/Following lists) and its report |
 | `Keychain.mm`, `Rebind.mm` | Keychain fix for sideloading: drops Meta's access group; installed by dyld interposing and by rewriting Instagram's symbol slots |
-| `Session.xm` | App-group fix: a private folder when the stripped app-group container is nil |
+| `Session.xm` | App-group fix: private folder for the stripped app-group container, and `group.…` NSUserDefaults suites redirected to app-local suites (Instagram keeps the signed-in account there) |
 | `Helpers.mm`, `IGT.h` | Shared helpers and declarations |
 | `tools/objc_dump.py` | Lists ObjC classes, methods, category methods and ivars in an Instagram build (handles chained fixups, which `llvm-objdump` does not) |
 

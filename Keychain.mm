@@ -22,23 +22,39 @@ static CFDictionaryRef IGTStripGroup(CFDictionaryRef dict) {
     return copy;
 }
 
+// Log each unexpected keychain failure once per operation and status, so a still-failing login shows
+// where it breaks. -25300 (not found) and -25299 (already exists) are normal and not logged.
+static OSStatus IGTNote(const char *op, OSStatus status) {
+    if (status == errSecSuccess || status == errSecItemNotFound || status == errSecDuplicateItem) return status;
+    static NSMutableSet *seen;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ seen = [NSMutableSet set]; });
+    NSString *key = [NSString stringWithFormat:@"%s %d", op, (int)status];
+    @synchronized (seen) {
+        if ([seen containsObject:key]) return status;
+        [seen addObject:key];
+    }
+    IGTLog(@"keychain %s failed: %d", op, (int)status);
+    return status;
+}
+
 static OSStatus IGTSecItemAdd(CFDictionaryRef attributes, CFTypeRef *result) {
     CFDictionaryRef fixed = IGTStripGroup(attributes);
-    OSStatus status = SecItemAdd(fixed ?: attributes, result);
+    OSStatus status = IGTNote("add", SecItemAdd(fixed ?: attributes, result));
     if (fixed) CFRelease(fixed);
     return status;
 }
 
 static OSStatus IGTSecItemCopyMatching(CFDictionaryRef query, CFTypeRef *result) {
     CFDictionaryRef fixed = IGTStripGroup(query);
-    OSStatus status = SecItemCopyMatching(fixed ?: query, result);
+    OSStatus status = IGTNote("read", SecItemCopyMatching(fixed ?: query, result));
     if (fixed) CFRelease(fixed);
     return status;
 }
 
 static OSStatus IGTSecItemUpdate(CFDictionaryRef query, CFDictionaryRef attributes) {
     CFDictionaryRef fixedQuery = IGTStripGroup(query), fixedAttributes = IGTStripGroup(attributes);
-    OSStatus status = SecItemUpdate(fixedQuery ?: query, fixedAttributes ?: attributes);
+    OSStatus status = IGTNote("update", SecItemUpdate(fixedQuery ?: query, fixedAttributes ?: attributes));
     if (fixedQuery) CFRelease(fixedQuery);
     if (fixedAttributes) CFRelease(fixedAttributes);
     return status;
@@ -46,7 +62,7 @@ static OSStatus IGTSecItemUpdate(CFDictionaryRef query, CFDictionaryRef attribut
 
 static OSStatus IGTSecItemDelete(CFDictionaryRef query) {
     CFDictionaryRef fixed = IGTStripGroup(query);
-    OSStatus status = SecItemDelete(fixed ?: query);
+    OSStatus status = IGTNote("delete", SecItemDelete(fixed ?: query));
     if (fixed) CFRelease(fixed);
     return status;
 }
