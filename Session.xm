@@ -36,7 +36,32 @@
 %end
 %end
 
+// TestFlight builds show "It's time to update Instagram beta" once a newer beta exists. It's a
+// client-side update reminder (no login or security check), so close it when it appears.
+@interface IGTestFlightNudge : UIViewController @end
+
+%group BetaNag
+%hook IGTestFlightNudge
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    if (!IGTFlag(@"hideBetaNag")) return;
+    UIViewController *vc = (UIViewController *)self;
+    vc.view.hidden = YES;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ IGTLog(@"TestFlight update screen hidden"); });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (vc.presentingViewController) [vc dismissViewControllerAnimated:NO completion:nil];
+        else if (vc.parentViewController) { [vc willMoveToParentViewController:nil]; [vc.view removeFromSuperview]; [vc removeFromParentViewController]; }
+        else if (vc.navigationController.viewControllers.count > 1) [vc.navigationController popViewControllerAnimated:NO];
+    });
+}
+%end
+%end
+
 %ctor {
+    Class nudge = objc_getClass("_TtC29IGCoreRootTestFlightNagPlugin35TestFlightUpdateNudgeViewController");
+    if (IGTCanHook(nudge, @selector(viewDidAppear:), @"hide beta update screen"))
+        %init(BetaNag, IGTestFlightNudge = nudge);
     if (IGTCanHook(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:), @"app group fix"))
         %init(AppGroups);
     if (IGTCanHook(NSUserDefaults.class, @selector(initWithSuiteName:), @"app group defaults"))

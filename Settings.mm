@@ -128,6 +128,7 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
             @{ @"title": @"Debug",
                @"footer": @"Share log sends IGG.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes.",
                @"items": @[
+                   @{ @"key": @"hideBetaNag", @"title": @"Hide the TestFlight update screen", @"default": @YES },
                    @{ @"key": @"keychainFix", @"title": @"Keep me logged in (keychain + app group fix)", @"default": @YES },
                    @{ @"key": @"launchBanner", @"title": @"Show the IGG banner at launch", @"default": @YES },
                    @{ @"key": @"debugLogging", @"title": @"Log screen changes and feed item types", @"default": @NO },
