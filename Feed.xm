@@ -125,11 +125,34 @@ static id IGTFindReelMedia(UIView *v, NSMutableArray *seen) {
     if (m || vid) [seen addObject:[NSString stringWithFormat:@"%@(media=%@ video=%@)", [v class], [m class], [vid class]]];
     if ([m respondsToSelector:@selector(video)] || [m respondsToSelector:@selector(photo)]) return m;
     if ([vid respondsToSelector:@selector(videoVersions)] || [vid respondsToSelector:@selector(videoURLForCurrentNetworkConditions)]) return v;
-    // IGSundialVideoPlaybackView keeps its IGVideo in a Swift ivar (`video: IGVideo?`) with no getter.
-    Ivar iv = [NSStringFromClass([v class]) hasSuffix:@"IGSundialVideoPlaybackView"] ? class_getInstanceVariable([v class], "video") : NULL;
-    if (iv && (vid = object_getIvar(v, iv))) return vid;
     for (UIView *s in v.subviews) if ((m = IGTFindReelMedia(s, seen))) return m;
     return nil;
+}
+
+static void IGTCollectPlaybackViews(UIView *v, Class cls, NSMutableArray *out) {
+    if ([v isKindOfClass:cls]) [out addObject:v];
+    for (UIView *s in v.subviews) IGTCollectPlaybackViews(s, cls, out);
+}
+
+// 458's reel player view isn't inside the reel cell, so take the most visible playback view in the window.
+// It keeps its IGVideo in a Swift ivar (`video: IGVideo?`, a plain object pointer) with no getter.
+static id IGTVisibleReelVideo(UIWindow *window) {
+    Class cls = objc_getClass("_TtC30IGSundialCommonUIVideoPlayback26IGSundialVideoPlaybackView");
+    Ivar iv = cls ? class_getInstanceVariable(cls, "video") : NULL;
+    if (!iv || !window) return nil;
+    NSMutableArray *views = [NSMutableArray array];
+    IGTCollectPlaybackViews(window, cls, views);
+    UIView *best = nil;
+    CGFloat bestArea = 0;
+    for (UIView *v in views) {
+        if (v.hidden || v.alpha < 0.05) continue;
+        CGRect r = CGRectIntersection([v convertRect:v.bounds toView:nil], window.bounds);
+        CGFloat area = CGRectIsNull(r) ? 0 : r.size.width * r.size.height;
+        if (area > bestArea) { bestArea = area; best = v; }
+    }
+    id video = best ? object_getIvar(best, iv) : nil;
+    IGTLog(@"reel playback views: %lu, visible pick %@, video %@", (unsigned long)views.count, best ? @"yes" : @"no", [video class]);
+    return video;
 }
 
 static id IGTReelMedia(UIView *ufi) {
@@ -138,6 +161,7 @@ static id IGTReelMedia(UIView *ufi) {
     NSMutableArray *seen = [NSMutableArray array];
     id m = IGTFindReelMedia(root, seen);
     if (m) return m;
+    if ((m = IGTVisibleReelVideo(ufi.window))) return m;
     IGTLog(@"reel media not found under %@; candidates: %@", [root class], seen.count ? [seen componentsJoinedByString:@", "] : @"none");
     return objc_getAssociatedObject(ufi, &kReelMediaKey);
 }

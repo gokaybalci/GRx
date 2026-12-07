@@ -165,7 +165,19 @@ static BOOL IGTIsThreadsItem(id o) {
 %hook IGActivityFeedViewController
 - (NSArray *)objectsForListAdapter:(id)adapter {
     NSArray *objects = %orig;
-    if (!IGTFlag(@"hideThreadsNotifications") || ![objects isKindOfClass:NSArray.class]) return objects;
+    if (![objects isKindOfClass:NSArray.class]) return objects;
+    if (IGTFlag(@"debugLogging")) { // shortcut: Threads items aren't matched in 458 yet; this shows what they look like
+        static NSMutableSet *logged;
+        if (!logged) logged = [NSMutableSet set];
+        for (id o in objects) {
+            NSString *kind = [NSString stringWithFormat:@"%@ %@", [o class], IGTStringValue(o, @"notificationName")];
+            if ([logged containsObject:kind]) continue;
+            [logged addObject:kind];
+            NSString *desc = [o description];
+            IGTLog(@"activity item: %@ | %@", kind, desc.length > 400 ? [desc substringToIndex:400] : desc);
+        }
+    }
+    if (!IGTFlag(@"hideThreadsNotifications")) return objects;
     return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) {
         return !IGTIsThreadsItem(o);
     }]];
