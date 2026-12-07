@@ -41,6 +41,9 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
         IGTChoices speeds = ^{
             return @[@[@"1", @"Normal"], @[@"1.25", @"1.25×"], @[@"1.5", @"1.5×"], @[@"1.75", @"1.75×"], @[@"2", @"2×"], @[@"0.75", @"0.75×"]];
         };
+        IGTChoices qualities = ^{
+            return @[@[@"best", @"Best"], @[@"smaller", @"Smaller file"]];
+        };
         IGTChoices reelLimits = ^{
             return @[@[@"0", @"Off"], @[@"25", @"25 a day"], @[@"50", @"50 a day"], @[@"100", @"100 a day"], @[@"200", @"200 a day"]];
         };
@@ -66,6 +69,8 @@ static NSArray<NSDictionary *> *IGTSchema(void) {
             @{ @"title": @"Feed",
                @"items": @[
                    @{ @"key": @"downloadButton", @"title": @"Download button (feed posts; long-press comment on reels)", @"default": @YES },
+                   @{ @"key": @"confirmDownloads", @"title": @"Ask before saving", @"default": @YES },
+                   @{ @"key": @"downloadQuality", @"title": @"Video quality", @"default": @"best", @"choices": qualities },
                    @{ @"key": @"hideSponsoredFeed", @"title": @"Hide sponsored posts", @"default": @YES },
                    @{ @"key": @"hideSuggestedUsers", @"title": @"Hide suggested accounts", @"default": @YES },
                    @{ @"key": @"hideMetaAI", @"title": @"Hide Meta AI on posts", @"default": @YES },
@@ -195,6 +200,7 @@ static void IGTSet(NSString *key, id value) {
 @end
 
 @implementation IGTChoiceController
+- (void)viewDidLoad { [super viewDidLoad]; self.tableView.backgroundColor = UIColor.blackColor; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.rows.count; }
 - (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
     return [self.key isEqualToString:@"appIcon"] ? 64 : UITableViewAutomaticDimension;
@@ -231,6 +237,7 @@ static void IGTSet(NSString *key, id value) {
 }
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.tableView.backgroundColor = UIColor.blackColor; // OLED black
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
                                                                                            target:self action:@selector(done)];
 }
@@ -328,8 +335,9 @@ void IGTOpenSettings(void) {
     if (!top) return;
     if ([top isKindOfClass:UINavigationController.class]
         && [((UINavigationController *)top).viewControllers.firstObject isKindOfClass:IGTSettingsController.class]) return;
-    [top presentViewController:[[UINavigationController alloc] initWithRootViewController:[IGTSettingsController new]]
-                      animated:YES completion:nil];
+    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[IGTSettingsController new]];
+    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; // black background needs light text
+    [top presentViewController:nav animated:YES completion:nil];
 }
 
 #pragma mark - Startup

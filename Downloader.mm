@@ -110,29 +110,10 @@ static void IGTDownloadTargets(NSArray<NSDictionary *> *targets, id media) {
     }];
 }
 
-// Videos with more than one quality ask first (Best quality / Smaller file); everything else downloads at once.
+// Quality comes from settings; the confirm guards against a stray tap while liking.
 void IGTDownloadMedia(id media) {
-    NSArray *versions = nil;
-    for (id m in media ? IGTItems(media) : @[]) {
-        versions = IGTVideoOf(m) ? IGTVideoVersions(IGTVideoOf(m)) : nil;
-        if (versions.count) break;
-    }
-    UIViewController *top = IGTTopViewController();
-    if (versions.count < 2 || !top) {
-        IGTDownloadTargets(media ? IGTMediaURLs(media, NO) : @[], media);
-        return;
-    }
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:nil message:nil
-                                                            preferredStyle:UIAlertControllerStyleActionSheet];
-    NSArray *choices = @[ @[@"Best quality", @0], @[@"Smaller file", @(versions.count / 2)] ];
-    for (NSArray *c in choices) {
-        BOOL medium = [c[1] integerValue] != 0;
-        [sheet addAction:[UIAlertAction actionWithTitle:c[0] style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-            IGTDownloadTargets(IGTMediaURLs(media, medium), media);
-        }]];
-    }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    sheet.popoverPresentationController.sourceView = top.view; // required on iPad
-    sheet.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(top.view.bounds), CGRectGetMidY(top.view.bounds), 0, 0);
-    [top presentViewController:sheet animated:YES completion:nil];
+    BOOL smaller = [IGTString(@"downloadQuality") isEqualToString:@"smaller"];
+    void (^go)(void) = ^{ IGTDownloadTargets(media ? IGTMediaURLs(media, smaller) : @[], media); };
+    if (IGTFlag(@"confirmDownloads")) IGTConfirm(@"Save to Photos?", @"Save", go);
+    else go();
 }
