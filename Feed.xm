@@ -16,11 +16,18 @@ static BOOL IGTNameHas(id o, NSString *part) {
     return [NSStringFromClass([o class]) rangeOfString:part].location != NSNotFound;
 }
 
+// An Explore object is a media or a grid item wrapping one (-model); 458 feed ads are IGAdItem/IGAdFeedItemWrapper, not IGMedia.
+static BOOL IGTIsSponsored(id o) {
+    if ([o respondsToSelector:@selector(isSponsored)] && [o isSponsored]) return YES;
+    if ([o respondsToSelector:@selector(sponsoredPostInfo)] && [o sponsoredPostInfo]) return YES;
+    id model = [o respondsToSelector:@selector(model)] ? [o performSelector:@selector(model)] : nil;
+    return model && model != o && IGTIsSponsored(model);
+}
+
 // shortcut: suggested users and Threads units are matched by class name; confirm the names with
 // "Log screen changes" on (it lists each feed object type once) and tighten these rules.
-static BOOL IGTHideFeedObject(id o, Class media) {
-    if (IGTFlag(@"hideSponsoredFeed") && [o isKindOfClass:media]
-        && [o respondsToSelector:@selector(sponsoredPostInfo)] && [o sponsoredPostInfo]) return YES;
+static BOOL IGTHideFeedObject(id o) {
+    if (IGTFlag(@"hideSponsoredFeed") && IGTIsSponsored(o)) return YES;
     if (IGTFlag(@"hideSuggestedUsers") && IGTNameHas(o, @"SuggestedUser")) return YES;
     if (IGTFlag(@"hideThreadsPosts") && (IGTNameHas(o, @"Threads") || [NSStringFromClass([o class]) hasPrefix:@"BCN"])) return YES;
     return NO;
@@ -39,21 +46,12 @@ static BOOL IGTHideFeedObject(id o, Class media) {
             if (![logged containsObject:name]) { [logged addObject:name]; IGTLog(@"feed object type: %@", name); }
         }
     }
-    Class media = objc_getClass("IGMedia");
     return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) {
-        return !IGTHideFeedObject(o, media);
+        return !IGTHideFeedObject(o);
     }]];
 }
 %end
 %end
-
-// An Explore object is a media or a grid item wrapping one (-model).
-static BOOL IGTIsSponsored(id o) {
-    if ([o respondsToSelector:@selector(isSponsored)] && [o isSponsored]) return YES;
-    if ([o respondsToSelector:@selector(sponsoredPostInfo)] && [o sponsoredPostInfo]) return YES;
-    id model = [o respondsToSelector:@selector(model)] ? [o performSelector:@selector(model)] : nil;
-    return model && model != o && IGTIsSponsored(model);
-}
 
 %group ExploreAds
 %hook IGExploreListKitDataSource
