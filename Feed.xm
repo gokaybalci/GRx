@@ -129,39 +129,35 @@ static id IGTFindReelMedia(UIView *v, NSMutableArray *seen) {
     return nil;
 }
 
-static void IGTCollectPlaybackViews(UIView *v, Class cls, NSMutableArray *out) {
-    if ([v isKindOfClass:cls]) [out addObject:v];
-    for (UIView *s in v.subviews) IGTCollectPlaybackViews(s, cls, out);
+// Swift stored properties have no type encoding, so IGTIvar skips them; these two are plain object pointers.
+static id IGTSwiftObjectIvar(id obj, const char *name) {
+    Ivar iv = obj ? class_getInstanceVariable(object_getClass(obj), name) : NULL;
+    return iv ? object_getIvar(obj, iv) : nil;
 }
 
-// 458's reel player view isn't inside the reel cell, so take the most visible playback view in the window.
-// It keeps its IGVideo in a Swift ivar (`video: IGVideo?`, a plain object pointer) with no getter.
-static id IGTVisibleReelVideo(UIWindow *window) {
-    Class cls = objc_getClass("_TtC30IGSundialCommonUIVideoPlayback26IGSundialVideoPlaybackView");
-    Ivar iv = cls ? class_getInstanceVariable(cls, "video") : NULL;
-    if (!iv || !window) return nil;
-    NSMutableArray *views = [NSMutableArray array];
-    IGTCollectPlaybackViews(window, cls, views);
-    UIView *best = nil;
-    CGFloat bestArea = 0;
-    for (UIView *v in views) {
-        if (v.hidden || v.alpha < 0.05) continue;
-        CGRect r = CGRectIntersection([v convertRect:v.bounds toView:nil], window.bounds);
-        CGFloat area = CGRectIsNull(r) ? 0 : r.size.width * r.size.height;
-        if (area > bestArea) { bestArea = area; best = v; }
-    }
-    id video = best ? object_getIvar(best, iv) : nil;
-    IGTLog(@"reel playback views: %lu, visible pick %@, video %@", (unsigned long)views.count, best ? @"yes" : @"no", [video class]);
-    return video;
+// 458: the reel cell knows its media pk and session; the session's media map holds the full IGMedia.
+static id IGTReelMediaFromCell(UIView *cell) {
+    if (![NSStringFromClass([cell class]) isEqualToString:@"IGSundialViewerVideoCell"]) return nil; // ivar types known only here
+    id session = IGTSwiftObjectIvar(cell, "userSession"); // IGUserSession?
+    id map = IGTObjGetter(session, @selector(mediaMap));
+    if (!map) return nil;
+    id pk = IGTObjGetter(cell, @selector(mediaPk));
+    id media = pk && [map respondsToSelector:@selector(existingObjectWithPK:)]
+        ? ((id (*)(id, SEL, id))objc_msgSend)(map, @selector(existingObjectWithPK:), pk) : nil;
+    id fragment = IGTSwiftObjectIvar(cell, "videoAccess"); // IGSundialViewerVideoCellConfigureFragmentAnyModel?
+    if (!media && [fragment respondsToSelector:@selector(asIGMediaWithObjectMap:)])
+        media = ((id (*)(id, SEL, id))objc_msgSend)(fragment, @selector(asIGMediaWithObjectMap:), map);
+    IGTLog(@"reel cell: pk %@, media map %@, media %@", pk, [map class], [media class]);
+    return media;
 }
 
 static id IGTReelMedia(UIView *ufi) {
     UIView *root = ufi;
     while (root.superview && ![root isKindOfClass:UICollectionViewCell.class]) root = root.superview;
-    NSMutableArray *seen = [NSMutableArray array];
-    id m = IGTFindReelMedia(root, seen);
+    id m = IGTReelMediaFromCell(root);
     if (m) return m;
-    if ((m = IGTVisibleReelVideo(ufi.window))) return m;
+    NSMutableArray *seen = [NSMutableArray array];
+    if ((m = IGTFindReelMedia(root, seen))) return m;
     IGTLog(@"reel media not found under %@; candidates: %@", [root class], seen.count ? [seen componentsJoinedByString:@", "] : @"none");
     return objc_getAssociatedObject(ufi, &kReelMediaKey);
 }
