@@ -112,6 +112,19 @@ static BOOL IGTHideFeedObject(id o) {
 %end
 %end
 
+// 458 hands the UFI only a GraphQL fragment (no video URLs); a view in the reel's overlay
+// (IGVideoPlayerOverlayContainerView) exposes the full media. Look up through ancestors and their children.
+static id IGTReelMedia(UIView *ufi) {
+    for (UIView *v = ufi.superview; v; v = v.superview) {
+        for (UIView *s in [@[v] arrayByAddingObjectsFromArray:v.subviews]) {
+            if (![s respondsToSelector:@selector(media)] || [s methodSignatureForSelector:@selector(media)].methodReturnType[0] != '@') continue;
+            id m = [(id<IGTMediaLike>)s media];
+            if ([m respondsToSelector:@selector(video)] || [m respondsToSelector:@selector(photo)]) return m;
+        }
+    }
+    return objc_getAssociatedObject(ufi, &kReelMediaKey);
+}
+
 %group ReelDownload
 %hook IGSundialViewerVerticalUFI
 - (void)configureWithMedia:(id)media interactionCountVisibilityHelper:(id)helper {
@@ -136,7 +149,7 @@ static BOOL IGTHideFeedObject(id o) {
     if (!pill) {
         __weak UIView *weakUFI = ufi;
         pill = IGTPillButton(@"Download reel", ^{
-            if (weakUFI) IGTDownloadMedia(objc_getAssociatedObject(weakUFI, &kReelMediaKey));
+            if (weakUFI) IGTDownloadMedia(IGTReelMedia(weakUFI));
         });
         objc_setAssociatedObject(ufi, &kReelGestureKey, pill, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
