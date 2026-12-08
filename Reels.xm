@@ -426,11 +426,51 @@ static NSString *IGTRepostSummary(id media) {
 
 #pragma mark - Auto-advance and speed
 
+// Regram's auto-advance: the playback callback's first field is a play count that rises each time the reel ends and loops.
+typedef struct { NSInteger plays; double time; double duration; } IGTPlaybackState; // {?=qdd}
+
+@interface IGSundialFeedViewController : UIViewController
+- (void)scrollToNextItemAnimated:(BOOL)animated;
+@end
+
+static char kWatchedMediaKey, kArmedPlaysKey, kLastTimeKey;
+static CFTimeInterval gLastAdvance;
+
+static NSString *IGTMediaId(id media) {
+    id m = IGTGet(media, @selector(mediaId));
+    return [m isKindOfClass:NSString.class] ? m : nil;
+}
+
 %group AutoAdvance
-%hook IGSundialAutoScroll
-// Like Regram: switch on Instagram's own (server-gated) reels auto-scroll, which moves on when a reel ends.
-- (BOOL)isEnabled {
-    return IGTFlag(@"reelsAutoAdvance") || %orig;
+%hook IGSundialFeedViewController
+- (void)sundialViewerVideoSectionController:(id)sc didUpdatePlaybackState:(IGTPlaybackState)state {
+    %orig;
+    if (!IGTFlag(@"reelsAutoAdvance")) return;
+    // Only the reel on screen counts; 458 renamed currentPlaybackMedia, and Regram treats "unknown" as current.
+    NSString *mediaId = IGTMediaId(IGTGet(sc, @selector(video)));
+    NSString *current = IGTMediaId(IGTGet(self, @selector(currentPlaybackMedia)) ?: IGTGet(self, @selector(currentPlaybackMediaAccess)));
+    double lastTime = [objc_getAssociatedObject(self, &kLastTimeKey) doubleValue];
+    objc_setAssociatedObject(self, &kLastTimeKey, @(state.time), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (mediaId && current && ![mediaId isEqualToString:current]) return;
+
+    BOOL fresh = !mediaId || ![objc_getAssociatedObject(self, &kWatchedMediaKey) isEqualToString:mediaId];
+    if (fresh) {
+        objc_setAssociatedObject(self, &kWatchedMediaKey, mediaId, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        objc_setAssociatedObject(self, &kArmedPlaysKey, @-1, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    NSInteger armed = [objc_getAssociatedObject(self, &kArmedPlaysKey) integerValue];
+    if (armed < 0) {
+        // Arm near the start of the reel, or when the time jumped back (a loop); remember the play count then.
+        if (state.time > 2 && (fresh || state.time >= lastTime)) return;
+        objc_setAssociatedObject(self, &kArmedPlaysKey, @(state.plays), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    if (state.plays <= armed || self.presentedViewController) return;
+    objc_setAssociatedObject(self, &kArmedPlaysKey, @(state.plays), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    CFTimeInterval now = CACurrentMediaTime();
+    if (now - gLastAdvance < 0.5) return; // never skip two reels at once
+    gLastAdvance = now;
+    [self scrollToNextItemAnimated:YES];
 }
 %end
 %end
@@ -449,9 +489,10 @@ static NSString *IGTRepostSummary(id media) {
 
 %ctor {
     if (IGTIsExtension()) return;
-    Class autoScroll = objc_getClass("_TtC19IGSundialAutoScroll19IGSundialAutoScroll");
-    if (IGTCanHook(autoScroll, @selector(isEnabled), @"reels auto-advance"))
-        %init(AutoAdvance, IGSundialAutoScroll = autoScroll);
+    Class sundial = objc_getClass("IGSundialFeedViewController");
+    if (IGTCanHook(sundial, @selector(sundialViewerVideoSectionController:didUpdatePlaybackState:), @"reels auto-advance")
+        && IGTCanHook(sundial, @selector(scrollToNextItemAnimated:), @"reels auto-advance"))
+        %init(AutoAdvance);
 
     Class reelUFI = objc_getClass("_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI");
     if (IGTCanHook(reelUFI, @selector(configureWithMedia:interactionCountVisibilityHelper:), @"reel buttons")
