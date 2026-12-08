@@ -24,6 +24,9 @@ NSArray<NSDictionary *> *IGTMessagesPage(void) {
                @"subtitle": @"Show a draggable Quick Controls button inside chats. Its position is saved." },
         ] },
         @{ @"title": @"More", @"items": @[
+            // Same key as the Ads page's row (one switch, shown in both places).
+            @{ @"key": @"hideChatCallButtons", @"title": @"Hide Call Buttons", @"default": @YES,
+               @"subtitle": @"Removes the audio and video call buttons at the top of chats, so you can't start a call by accident." },
             @{ @"key": @"swipeUpDisappearing", @"title": @"Swipe Up for Disappearing Messages", @"default": @"off",
                @"choices": [^{ return @[ @[@"on", @"On"], @[@"off", @"Off"] ]; } copy] },
         ] },

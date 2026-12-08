@@ -19,6 +19,8 @@
 @optional
 - (id)userSession;
 - (id)storySeenStateStore;
+- (id)focusedSectionContext;
+- (id)itemSeenStateHandler;
 - (id)reelToLatestSeenMediaDateMap;
 - (void)setLatestSeenMediaDateFromLocalView:(id)date forReelPK:(id)pk;
 - (id)threadInfoProvider;
@@ -73,10 +75,16 @@ static __weak UIViewController *gStoryViewer;
 static BOOL gBypassSeenBlock;
 
 void IGTMarkCurrentStorySeen(BOOL quiet) {
-    id handler = gPendingSeenHandler;
-    if (!handler) { if (!quiet) IGTToast(@"Nothing to mark seen"); return; }
+    // The story on screen first: the last held-back handler can be gone (weak) or belong to an earlier story.
+    id handler = IGTGet(IGTGet(gStoryViewer, @selector(focusedSectionContext)), @selector(itemSeenStateHandler)) ?: gPendingSeenHandler;
+    if (!handler) {
+        IGTLog(@"mark seen: no handler (viewer %@, pending %@)", gStoryViewer ? @"yes" : @"no", gPendingSeenHandler ? @"yes" : @"no");
+        if (!quiet) IGTToast(@"Nothing to mark seen");
+        return;
+    }
     gBypassSeenBlock = YES;
-    [handler markItemAsSeen];
+    BOOL sent = [handler markItemAsSeen];
+    IGTLog(@"mark seen: %@", sent ? @"sent" : @"Instagram had nothing to send");
     gBypassSeenBlock = NO;
     gPendingSeenHandler = nil;
     if (!quiet) IGTToast(@"Marked seen");
@@ -109,6 +117,8 @@ static void IGTRememberStoryLocally(id media, NSString *reelPK) {
     NSString *pk = IGTText(IGTSafeValue(user, @"pk"));
     IGTPrivacyRecentAdd(@"storyRecentOwners", username, username);
     if (username && IGTPrivacyList(@"storyAlwaysSeen")[username]) return %orig;
+    static BOOL logged;
+    if (!logged) { logged = YES; IGTLog(@"story seen held back (first this launch)"); }
     gPendingSeenHandler = self;
     if (IGTFlag(@"rememberWatchedStories")) IGTRememberStoryLocally(media, pk);
     return NO;

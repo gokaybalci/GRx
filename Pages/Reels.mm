@@ -29,7 +29,7 @@ static NSArray<NSDictionary *> *IGTPlaybackPage(void) {
         return @[@[@"0.5", @"0.5×"], @[@"0.75", @"0.75×"], @[@"1", @"Normal"], @[@"1.25", @"1.25×"], @[@"1.5", @"1.5×"], @[@"1.75", @"1.75×"], @[@"2", @"2×"]];
     };
     return @[
-        @{ @"title": @"Speed", @"footer": @"Also in the reel's action button menu while watching. The speed stays for every reel, even after relaunch.", @"items": @[
+        @{ @"title": @"Speed", @"footer": @"The speed stays for every reel, even after relaunch. Turn on Speed under Buttons to change it while watching.", @"items": @[
             @{ @"key": @"videoSpeed", @"title": @"Video Speed", @"default": @"1", @"choices": speeds },
         ] },
         @{ @"title": @"Playing", @"items": @[
@@ -64,9 +64,6 @@ static NSArray<NSDictionary *> *IGTReelsLimitPage(void) {
 }
 
 NSArray<NSDictionary *> *IGTReelsPage(void) {
-    IGTChoices menuActions = ^{
-        return @[@[@"menu", @"Show Menu"], @[@"download", @"Download"], @[@"repost", @"Repost"], @[@"caption", @"Copy Caption"]];
-    };
     IGTChoices dateFormats = ^{
         NSDate *sample = [NSDate dateWithTimeIntervalSinceNow:-3 * 3600];
         NSMutableArray *rows = [NSMutableArray array];
@@ -75,10 +72,9 @@ NSArray<NSDictionary *> *IGTReelsPage(void) {
     };
     return @[
         @{ @"title": @"Buttons", @"items": @[
-            @{ @"key": @"reelActionButton", @"title": @"Action Button", @"subtitle": @"Download, repost and copy captions from a button on each reel.", @"default": @YES },
-            @{ @"key": @"reelActionTap", @"title": @"Customize Menu", @"default": @"menu", @"choices": menuActions,
-               @"subtitle": @"What tapping the button does. Holding it always shows the menu." },
-            @{ @"key": @"reelDateInMenu", @"title": @"Show Reel Date in Menu", @"default": @NO },
+            @{ @"key": @"reelActionButton", @"title": @"Download Button", @"subtitle": @"A download pill above each reel's buttons.", @"default": @YES },
+            @{ @"key": @"reelCopyCaption", @"title": @"Copy Caption", @"subtitle": @"Hold the download pill to copy the caption.", @"default": @NO },
+            @{ @"key": @"reelSpeedMenu", @"title": @"Speed", @"subtitle": @"Hold the download pill to change the playback speed.", @"default": @NO },
             @{ @"title": @"Reel Buttons", @"subtitle": @"Hide buttons or just their counts, and confirm before liking or reposting.", @"page": ^{ return IGTReelButtonsPage(); } },
         ] },
         @{ @"title": @"Watching", @"items": @[
@@ -91,7 +87,7 @@ NSArray<NSDictionary *> *IGTReelsPage(void) {
             @{ @"title": @"Reels Limit", @"subtitle": @"Stop Reels after a number of reels or an amount of time, see your daily usage, and get break reminders.", @"page": ^{ return IGTReelsLimitPage(); } },
         ] },
         @{ @"title": @"Long Videos", @"items": @[
-            @{ @"key": @"longVideoActionButton", @"title": @"Action Button", @"subtitle": @"Download, repost and copy captions from a button at the end of the player's bottom bar.", @"default": @YES },
+            @{ @"key": @"longVideoActionButton", @"title": @"Download Button", @"subtitle": @"A download pill at the end of the player's bottom bar.", @"default": @YES },
         ] },
     ];
 }

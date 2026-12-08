@@ -50,11 +50,6 @@ NSString *IGTFormatReelDate(NSDate *date, NSString *format) {
 
 static NSString *IGTReelDate(NSDate *date) { return IGTFormatReelDate(date, IGTString(@"reelDateFormat")); }
 
-static NSDate *IGTMediaDate(id media) {
-    id d = IGTGet(media, @selector(takenAtDate)) ?: IGTGet(media, @selector(takenAt));
-    return [d isKindOfClass:NSDate.class] ? d : nil;
-}
-
 // A toast that wraps, for repost details.
 static void IGTInfoToast(NSString *text) {
     UIWindow *window = IGTKeyWindow();
@@ -199,60 +194,43 @@ static void IGTCopyCaption(id media) {
     IGTToast(@"Caption copied");
 }
 
-// Menu for a reel or long video; `view` is inside its cell, `repost` taps Instagram's own repost.
-static UIMenu *IGTActionMenu(UIView *view, void (^repost)(void)) {
+// Held menu with the optional extras (Settings › Reels); nil when both are off.
+static UIMenu *IGTExtrasMenu(UIView *view) {
+    if (!IGTFlag(@"reelCopyCaption") && !IGTFlag(@"reelSpeedMenu")) return nil;
     __weak UIView *weakView = view;
     UIDeferredMenuElement *items = [UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
-        id media = weakView ? IGTReelMedia(weakView) : nil;
         NSMutableArray *out = [NSMutableArray array];
-        NSString *date = IGTFlag(@"reelDateInMenu") ? IGTReelDate(IGTMediaDate(media)) : nil;
-        if (date) {
-            UIAction *d = [UIAction actionWithTitle:[@"Posted " stringByAppendingString:date] image:[UIImage systemImageNamed:@"calendar"] identifier:nil handler:^(UIAction *a) {}];
-            d.attributes = UIMenuElementAttributesDisabled;
-            [out addObject:d];
+        if (IGTFlag(@"reelCopyCaption"))
+            [out addObject:[UIAction actionWithTitle:@"Copy Caption" image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(UIAction *a) {
+                IGTCopyCaption(weakView ? IGTReelMedia(weakView) : nil);
+            }]];
+        if (IGTFlag(@"reelSpeedMenu")) {
+            NSMutableArray *speeds = [NSMutableArray array];
+            for (NSString *s in @[@"0.5", @"0.75", @"1", @"1.25", @"1.5", @"1.75", @"2"]) {
+                UIAction *a = [UIAction actionWithTitle:(s.floatValue == 1 ? @"Normal" : [s stringByAppendingString:@"×"]) image:nil identifier:nil handler:^(UIAction *x) { IGTSetSpeed(s); }];
+                if (s.floatValue == gVideoSpeed) a.state = UIMenuElementStateOn;
+                [speeds addObject:a];
+            }
+            [out addObject:[UIMenu menuWithTitle:@"Speed" image:[UIImage systemImageNamed:@"speedometer"] identifier:nil options:0 children:speeds]];
         }
-        [out addObject:[UIAction actionWithTitle:@"Download" image:[UIImage systemImageNamed:@"arrow.down.circle"] identifier:nil handler:^(UIAction *a) {
-            if (media) IGTDownloadMedia(media); else IGTToast(@"Couldn't find this video");
-        }]];
-        [out addObject:[UIAction actionWithTitle:@"Repost" image:[UIImage systemImageNamed:@"arrow.2.squarepath"] identifier:nil handler:^(UIAction *a) { repost(); }]];
-        [out addObject:[UIAction actionWithTitle:@"Copy Caption" image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(UIAction *a) { IGTCopyCaption(media); }]];
-        NSMutableArray *speeds = [NSMutableArray array];
-        for (NSString *s in @[@"0.5", @"0.75", @"1", @"1.25", @"1.5", @"1.75", @"2"]) {
-            UIAction *a = [UIAction actionWithTitle:(s.floatValue == 1 ? @"Normal" : [s stringByAppendingString:@"×"]) image:nil identifier:nil handler:^(UIAction *x) { IGTSetSpeed(s); }];
-            if (s.floatValue == gVideoSpeed) a.state = UIMenuElementStateOn;
-            [speeds addObject:a];
-        }
-        [out addObject:[UIMenu menuWithTitle:@"Speed" image:[UIImage systemImageNamed:@"speedometer"] identifier:nil options:0 children:speeds]];
         done(out);
     }];
     return [UIMenu menuWithTitle:@"" children:@[items]];
 }
 
-// Tap runs the Customize Menu choice; holding (or "Show Menu") opens the menu.
-static UIButton *IGTActionButton(UIView *host, void (^repost)(void)) {
+// The download pill; tap downloads. Callers set its held menu (IGTExtrasMenu) on each layout.
+static UIButton *IGTActionButton(UIView *host) {
     __weak UIView *weakHost = host;
-    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
-        NSString *tap = IGTString(@"reelActionTap");
+    UIButton *b = IGTPillButton(@"Download", ^{
         id media = weakHost ? IGTReelMedia(weakHost) : nil;
-        if ([tap isEqualToString:@"download"]) { if (media) IGTDownloadMedia(media); else IGTToast(@"Couldn't find this video"); }
-        else if ([tap isEqualToString:@"repost"]) repost();
-        else if ([tap isEqualToString:@"caption"]) IGTCopyCaption(media);
-    }]];
-    [b setImage:[UIImage systemImageNamed:@"ellipsis.circle" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
-    b.tintColor = UIColor.whiteColor;
-    b.accessibilityLabel = @"GRx actions";
-    b.layer.shadowOpacity = 0.3;
-    b.layer.shadowRadius = 2;
-    b.layer.shadowOffset = CGSizeZero;
-    b.frame = CGRectMake(0, 0, 40, 40);
-    b.menu = IGTActionMenu(host, repost);
+        if (media) IGTDownloadMedia(media); else IGTToast(@"Couldn't find this video");
+    });
     return b;
 }
 
 static void IGTUpdateActionButton(UIView *ufi) {
     UIButton *b = objc_getAssociatedObject(ufi, &kActionButtonKey);
     b.hidden = !IGTFlag(@"reelActionButton") || ufi.hidden || ufi.alpha < 0.05;
-    b.showsMenuAsPrimaryAction = [IGTString(@"reelActionTap") isEqualToString:@"menu"];
 }
 
 // Count labels under the reel buttons: digits with K/M/, separators.
@@ -305,12 +283,12 @@ static void IGTHideCounts(UIView *v) {
     if (!container) return;
     UIButton *b = objc_getAssociatedObject(ufi, &kActionButtonKey);
     if (!b) {
-        __weak IGSundialViewerVerticalUFI *weakUFI = self;
-        b = IGTActionButton(ufi, ^{ [weakUFI didTapRepostButton]; });
+        b = IGTActionButton(ufi);
         objc_setAssociatedObject(ufi, &kActionButtonKey, b, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (b.superview != container) [container addSubview:b];
     IGTUpdateActionButton(ufi);
+    b.menu = IGTExtrasMenu(ufi);
     b.center = CGPointMake(CGRectGetMidX(ufi.frame), CGRectGetMinY(ufi.frame) - b.bounds.size.height / 2 - 4);
     [container bringSubviewToFront:b];
 }
@@ -447,13 +425,12 @@ static NSString *IGTRepostSummary(id media) {
     UIButton *b = objc_getAssociatedObject(self, &kActionButtonKey);
     if (!IGTFlag(@"longVideoActionButton")) { b.hidden = YES; return; }
     if (!b) {
-        __weak IGLongformVideoUFIFooterView *weakBar = self;
-        b = IGTActionButton(bar, ^{ [weakBar didTapRepost]; });
+        b = IGTActionButton(bar);
         objc_setAssociatedObject(self, &kActionButtonKey, b, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [bar addSubview:b];
     }
     b.hidden = NO;
-    b.showsMenuAsPrimaryAction = [IGTString(@"reelActionTap") isEqualToString:@"menu"];
+    b.menu = IGTExtrasMenu(bar);
     CGFloat end = 0;
     for (UIView *s in bar.subviews) if (s != b && !s.hidden && s.alpha > 0.05) end = MAX(end, CGRectGetMaxX(s.frame));
     CGFloat w = b.bounds.size.width;

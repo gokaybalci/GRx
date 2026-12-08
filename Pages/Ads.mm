@@ -73,7 +73,7 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
                 @{ @"key": @"hideThreadsButton", @"title": @"Threads Button", @"default": @NO },
             ]),
             IGTPlace(@"Chats", @"", @[
-                @{ @"key": @"hideChatCallButtons", @"title": @"Call Buttons", @"default": @NO },
+                @{ @"key": @"hideChatCallButtons", @"title": @"Call Buttons", @"default": @YES },
                 @{ @"key": @"hideBlendButton", @"title": @"Blend Button", @"default": @NO },
             ]),
             IGTPlace(@"Meta AI", @"", @[

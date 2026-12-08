@@ -87,12 +87,25 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
 %end
 %end
 
+// UIKit doesn't implement the keyboardAppearance getter on UITextField/UITextView themselves (it forwards to the
+// input traits), so the appearance is set on the field each time it opens the keyboard instead.
+static char kKeyboardSetKey;
+static void IGTApplyKeyboard(UIView<UITextInputTraits> *field) {
+    if (gKeyboard != UIKeyboardAppearanceDefault) {
+        field.keyboardAppearance = gKeyboard;
+        objc_setAssociatedObject(field, &kKeyboardSetKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else if (objc_getAssociatedObject(field, &kKeyboardSetKey)) { // back to Instagram's own after we changed it
+        field.keyboardAppearance = UIKeyboardAppearanceDefault;
+        objc_setAssociatedObject(field, &kKeyboardSetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
 %group Keyboard
 %hook UITextField
-- (UIKeyboardAppearance)keyboardAppearance { return gKeyboard != UIKeyboardAppearanceDefault ? gKeyboard : %orig; }
+- (BOOL)becomeFirstResponder { IGTApplyKeyboard((UIView<UITextInputTraits> *)self); return %orig; }
 %end
 %hook UITextView
-- (UIKeyboardAppearance)keyboardAppearance { return gKeyboard != UIKeyboardAppearanceDefault ? gKeyboard : %orig; }
+- (BOOL)becomeFirstResponder { IGTApplyKeyboard((UIView<UITextInputTraits> *)self); return %orig; }
 %end
 %end
 
@@ -121,8 +134,8 @@ static void IGTReadLiveSettings(void) {
                                                 usingBlock:^(NSNotification *n) { IGTReadLiveSettings(); }];
     // Always on (cheap while off) so a theme switching to pure black works without a restart for new views.
     if (IGTCanHook(UIView.class, @selector(setBackgroundColor:), @"pure black")) %init(TrueBlack);
-    if (IGTCanHook(UITextField.class, @selector(keyboardAppearance), @"keyboard")
-        && IGTCanHook(UITextView.class, @selector(keyboardAppearance), @"keyboard")) {
+    if (IGTCanHook(UITextField.class, @selector(becomeFirstResponder), @"keyboard")
+        && IGTCanHook(UITextView.class, @selector(becomeFirstResponder), @"keyboard")) {
         %init(Keyboard);
         gIGTKeyboardHooked = YES;
     }

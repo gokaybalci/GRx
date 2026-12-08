@@ -129,6 +129,8 @@ static void IGTDownloadFamily(NSDictionary *row, void (^done)(NSString *register
 @property (nonatomic, strong) UISegmentedControl *categories;
 @property (nonatomic, strong) UISearchController *search;
 @property (nonatomic, copy) NSString *downloading;
+@property (nonatomic, strong) NSCache<NSString *, UIFont *> *previews; // family → its name drawn in itself
+@property (nonatomic, strong) NSMutableSet<NSString *> *previewing;   // fetching or failed: don't ask again
 @end
 
 @implementation IGTGoogleFontsController
@@ -218,6 +220,60 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
     [self.tableView reloadData];
 }
 
+// Font file for a preview. Google: a subset with only the letters of the name (a few KB) from its CSS API,
+// which serves TrueType to non-browser clients. Server: the family's Regular file (or its first).
+- (void)previewURLFor:(NSDictionary *)row done:(void (^)(NSURL *url))done {
+    NSString *family = row[@"family"];
+    if (row[@"files"]) {
+        NSArray *files = row[@"files"];
+        NSUInteger i = [files indexOfObjectPassingTest:^BOOL(NSString *f, NSUInteger idx, BOOL *stop) {
+            return [f isKindOfClass:NSString.class] && [f.lastPathComponent containsString:@"Regular"];
+        }];
+        NSString *path = i != NSNotFound ? files[i] : files.firstObject;
+        if (![path isKindOfClass:NSString.class]) { done(nil); return; }
+        NSString *escaped = [path stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
+        done([NSURL URLWithString:[NSString stringWithFormat:@"%@/fonts/%@", IGTFontServer(), escaped]]);
+        return;
+    }
+    NSURLComponents *css = [NSURLComponents componentsWithString:@"https://fonts.googleapis.com/css"];
+    css.queryItems = @[[NSURLQueryItem queryItemWithName:@"family" value:family], [NSURLQueryItem queryItemWithName:@"text" value:family]];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:css.URL];
+    [req setValue:@"IGG" forHTTPHeaderField:@"User-Agent"]; // not a browser: TrueType instead of WOFF2
+    [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *r, NSError *err) {
+        NSString *text = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
+        NSRange start = [text rangeOfString:@"url("];
+        NSRange end = start.location == NSNotFound ? start : [text rangeOfString:@")" options:0 range:NSMakeRange(NSMaxRange(start), text.length - NSMaxRange(start))];
+        done(end.location == NSNotFound ? nil : [NSURL URLWithString:[text substringWithRange:NSMakeRange(NSMaxRange(start), end.location - NSMaxRange(start))]]);
+    }] resume];
+}
+
+// shortcut: previews are kept in memory only, so reopening the browser fetches them again (a few KB each).
+- (UIFont *)previewFor:(NSDictionary *)row {
+    NSString *family = row[@"family"];
+    UIFont *font = [self.previews objectForKey:family];
+    if (font || [self.previewing containsObject:family]) return font;
+    if (!self.previews) { self.previews = [NSCache new]; self.previewing = [NSMutableSet set]; }
+    [self.previewing addObject:family];
+    __weak typeof(self) weakSelf = self;
+    [self previewURLFor:row done:^(NSURL *url) {
+        if (!url) return;
+        [[NSURLSession.sharedSession dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *r, NSError *err) {
+            CTFontDescriptorRef desc = [(NSHTTPURLResponse *)r statusCode] == 200 && data
+                ? CTFontManagerCreateFontDescriptorFromData((__bridge CFDataRef)data) : NULL;
+            if (!desc) return; // stays in `previewing`: the name keeps the system font
+            UIFont *made = (__bridge_transfer UIFont *)CTFontCreateWithFontDescriptor(desc, 17, NULL);
+            CFRelease(desc);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [weakSelf.previews setObject:made forKey:family];
+                for (NSIndexPath *ip in weakSelf.tableView.indexPathsForVisibleRows)
+                    if ([weakSelf.shown[ip.row][@"family"] isEqualToString:family])
+                        [weakSelf.tableView reloadRowsAtIndexPaths:@[ip] withRowAnimation:UITableViewRowAnimationNone];
+            });
+        }] resume];
+    }];
+    return nil;
+}
+
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.shown.count; }
 - (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s {
     return self.catalog ? @"Tap a font to download it and use it as the app font. Restart Instagram to apply." : @"Loading…";
@@ -230,7 +286,7 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
     NSString *family = row[@"family"], *registered = gDownloaded[family];
     cell.textLabel.text = family;
     UIFont *font = registered ? [UIFont fontWithDescriptor:[UIFontDescriptor fontDescriptorWithFontAttributes:@{ UIFontDescriptorFamilyAttribute: registered }] size:17] : nil;
-    cell.textLabel.font = font ?: [UIFont systemFontOfSize:17];
+    cell.textLabel.font = font ?: [self previewFor:row] ?: [UIFont systemFontOfSize:17];
     cell.detailTextLabel.text = [family isEqualToString:self.downloading] ? @"Downloading…" : registered ? @"Downloaded" : row[@"files"] ? @"GRx" : nil;
     cell.accessoryType = registered && [registered isEqualToString:IGTString(@"appFont")] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     return cell;
