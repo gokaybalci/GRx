@@ -134,3 +134,5 @@ BOOL IGTHideAds(NSString *key);
 NSDictionary<NSString *, NSString *> *IGTPrivacyList(NSString *key);
 void IGTPrivacyListSet(NSString *key, NSString *id_, NSString *name);
 NSArray<NSArray<NSString *> *> *IGTPrivacyRecent(NSString *key);
+// Filters (Filters.xm): a newline-separated list setting (hidden words, hidden accounts), trimmed, empties dropped.
+NSArray<NSString *> *IGTFilterList(NSString *key);
