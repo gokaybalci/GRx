@@ -125,3 +125,6 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// Reels (Feed.xm): the IGMedia of the reel whose cell contains `view` (any view inside the reel cell).
+id IGTReelMedia(UIView *view);

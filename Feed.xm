@@ -151,7 +151,7 @@ static id IGTReelMediaFromCell(UIView *cell) {
     return media;
 }
 
-static id IGTReelMedia(UIView *ufi) {
+id IGTReelMedia(UIView *ufi) {
     UIView *root = ufi;
     while (root.superview && ![root isKindOfClass:UICollectionViewCell.class]) root = root.superview;
     id m = IGTReelMediaFromCell(root);
@@ -165,7 +165,7 @@ static id IGTReelMedia(UIView *ufi) {
 // The UFI often fades in after its last layout, so visibility is refreshed on alpha/hidden changes too.
 static void IGTUpdateReelPill(UIView *ufi) {
     UIButton *pill = objc_getAssociatedObject(ufi, &kReelGestureKey);
-    pill.hidden = !IGTFlag(@"downloadButton") || ufi.hidden || ufi.alpha < 0.05;
+    pill.hidden = !IGTFlag(@"downloadButton") || IGTFlag(@"reelActionButton") || ufi.hidden || ufi.alpha < 0.05;
 }
 
 %group ReelDownload
