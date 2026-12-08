@@ -125,3 +125,8 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// Privacy lists (Privacy.xm): chosen entries as id → name (nil name removes), and recently seen [id, name] pairs, newest first.
+NSDictionary<NSString *, NSString *> *IGTPrivacyList(NSString *key);
+void IGTPrivacyListSet(NSString *key, NSString *id_, NSString *name);
+NSArray<NSArray<NSString *> *> *IGTPrivacyRecent(NSString *key);
