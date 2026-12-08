@@ -661,6 +661,7 @@ __attribute__((constructor)) static void IGTSettingsInit(void) {
         if (item[@"default"]) defaults[IGTKey(item[@"key"])] = item[@"default"];
     });
     defaults[IGTKey(@"themes")] = defaults[IGTKey(@"currentTheme")] = @""; // lets restore accept the saved themes
+    defaults[IGTKey(@"appFontSource")] = @""; // Fonts.mm: the App font's catalog name, restored with it
     [NSUserDefaults.standardUserDefaults registerDefaults:defaults];
     [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil
                                                      queue:NSOperationQueue.mainQueue

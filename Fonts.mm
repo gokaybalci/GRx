@@ -30,6 +30,23 @@ void IGTRegisterDownloadedFonts(void) {
         NSString *family = IGTRegisterFontDir(dir);
         if (family) gDownloaded[dir.lastPathComponent] = family;
     }
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        // appFontSource: the App font's catalog name, so a restore on another install can download it again
+        // (CoreText's name can differ, e.g. "Inter 18pt" for "Inter").
+        [NSNotificationCenter.defaultCenter addObserverForName:IGTSettingsChangedNotification object:nil queue:NSOperationQueue.mainQueue
+                                                    usingBlock:^(NSNotification *n) {
+            if (![n.object isEqual:@"appFont"]) return;
+            NSString *font = IGTString(@"appFont");
+            NSString *source = [gDownloaded allKeysForObject:font].firstObject;
+            if (source) IGTSet(@"appFontSource", source);
+            else if (!font.length || [UIFont fontNamesForFamilyName:font].count) IGTSet(@"appFontSource", @""); // system or imported
+            // else: a restored name whose files aren't here yet; keep the restored source
+        }];
+        // Fonts downloaded before 0.9.17 have no source yet; quietly fill it in (saved with the next sync).
+        NSString *source = [gDownloaded allKeysForObject:IGTString(@"appFont")].firstObject;
+        if (source && !IGTString(@"appFontSource").length) [NSUserDefaults.standardUserDefaults setObject:source forKey:@"grx.appFontSource"];
+    });
 }
 
 // Google's JSON endpoints may start with an anti-XSSI ")]}'" line.
@@ -121,13 +138,15 @@ static void IGTDownloadFamily(NSDictionary *row, void (^done)(NSString *register
 }
 
 // After a restore on a new install: the App font setting came back but its files didn't, so download them again.
-// shortcut: looks the family up by the name CoreText reported ("Inter 18pt" won't match "Inter"); imported files can't come back.
+// Imported files can't come back.
 void IGTDownloadMissingAppFont(void) {
-    NSString *font = IGTString(@"appFont");
-    if (!font.length || [gDownloaded.allValues containsObject:font]) return;
+    NSString *current = IGTString(@"appFont");
+    if (!current.length || [gDownloaded.allValues containsObject:current]) return;
+    NSString *font = IGTString(@"appFontSource").length ? IGTString(@"appFontSource") : current; // older saves have no source
     void (^download)(NSDictionary *) = ^(NSDictionary *row) {
         IGTDownloadFamily(row, ^(NSString *registered) {
             if (!registered) { IGTLog(@"app font %@: download failed", font); return; }
+            IGTLog(@"app font %@: downloaded as %@", font, registered);
             gDownloaded[row[@"family"]] = registered;
             IGTSet(@"appFont", registered);
             IGTToast([NSString stringWithFormat:@"Downloaded %@. Restart Instagram to apply", registered]);
