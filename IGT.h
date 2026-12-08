@@ -125,3 +125,8 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// Instagram's IGUserSession, from any view controller holding one (Follows.xm); nil before the UI is up.
+id IGTFindUserSession(void);
+// Stories Archive (Archive.xm): the saved-stories screen.
+void IGTOpenStoriesArchive(UINavigationController *nav);

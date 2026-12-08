@@ -86,7 +86,7 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
 @end
 
 // Any view controller holding Instagram's IGUserSession (the tab bar controller has one).
-static id IGTFindUserSession(void) {
+id IGTFindUserSession(void) {
     NSMutableArray<UIViewController *> *queue = [NSMutableArray array];
     if (IGTKeyWindow().rootViewController) [queue addObject:IGTKeyWindow().rootViewController];
     while (queue.count) {
