@@ -125,3 +125,6 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// Profiles (Follows.xm): whether `pk` was in your followers at IGG's last follower check; nil if never checked.
+NSNumber *IGTTrackedFollower(NSString *pk);

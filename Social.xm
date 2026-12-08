@@ -1,10 +1,15 @@
-// Comments, profiles and the Activity tab: copy comments, zoom profile photos, hide Threads notifications and button.
+// Comments, profiles and the Activity tab: copy comments, the profile action button and follow labels, hold to zoom
+// profile photos, local profile spoofing, hide Threads notifications and button.
 #import "IGT.h"
 
 @interface IGProfileAvatarView : UIView @end
 @interface IGActivityFeedViewController : UIViewController @end
 @interface IGProfileNavigationHeaderView : UIView @end
 @interface IGCommentCell : UIView @end
+@interface IGFollowListCollectionCell : UICollectionViewCell
+- (id)user;
+@end
+@interface IGBaseUser : NSObject @end
 @interface IGProfileNavigationItemsController : NSObject
 - (id)barcelonaButton;
 @end
@@ -14,7 +19,7 @@ static const NSInteger kProfileButtonTag = 0x16C3;
 
 #pragma mark - IGG pill on your own profile
 
-static const NSInteger kFollowLabelTag = 0x16C5;
+static const NSInteger kFollowLabelTag = 0x16C5, kActionButtonTag = 0x16C6, kListLabelTag = 0x16C7;
 
 static UIViewController *IGTProfileController(UIView *view) {
     UIResponder *r = view;
@@ -44,42 +49,186 @@ static CGPoint IGTTrailingAnchor(UIView *header, NSArray<UIView *> *skip) {
     return CGPointMake(minX, midY);
 }
 
-// "Follows you" in green or "Doesn't follow you" in red; hidden when Instagram hasn't said.
+// Whether `user` follows you: Instagram's friendship status, else IGG's last follower check; nil if unknown.
+static NSNumber *IGTFollowsYou(id user) {
+    // 458 moved it into friendshipStatus (IGAPIRelationshipInfoDict.followedBy); older builds had it on the user.
+    id follows = IGTSafeValue(IGTSafeValue(user, @"friendshipStatus"), @"followedBy") ?: IGTSafeValue(user, @"followsCurrentUser");
+    if ([follows isKindOfClass:NSNumber.class]) return follows;
+    return IGTTrackedFollower([IGTSafeValue(user, @"pk") description]);
+}
+
+// "Follows you" in green or "Doesn't follow you" in red, drawn in the Profile Label Style.
+static void IGTStyleFollowLabel(UILabel *label, BOOL yes, CGFloat height) {
+    UIColor *color = yes ? [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:1] : [UIColor colorWithRed:1 green:0.23 blue:0.19 alpha:1];
+    NSString *style = IGTString(@"followLabelStyle");
+    label.text = yes ? @"Follows you" : @"Doesn't follow you";
+    label.textAlignment = NSTextAlignmentCenter;
+    label.layer.cornerRadius = height / 2;
+    label.clipsToBounds = YES;
+    label.textColor = [style isEqualToString:@"filled"] ? UIColor.whiteColor : color;
+    label.backgroundColor = [style isEqualToString:@"filled"] ? color
+        : [style isEqualToString:@"tinted"] ? [color colorWithAlphaComponent:0.15] : UIColor.clearColor;
+    label.layer.borderColor = color.CGColor;
+    label.layer.borderWidth = [style isEqualToString:@"outlined"] ? 1 : 0;
+    CGSize size = [label sizeThatFits:CGSizeMake(200, height)];
+    label.bounds = CGRectMake(0, 0, size.width + ([style isEqualToString:@"text"] ? 0 : height - 2), height);
+}
+
+// Hidden when neither Instagram nor IGG's follower check knows.
 static void IGTLayoutFollowLabel(UIView *header, UIViewController *profile, CGPoint anchor) {
     UILabel *label = (UILabel *)[header viewWithTag:kFollowLabelTag];
     id user = [profile respondsToSelector:@selector(user)] ? [profile performSelector:@selector(user)] : nil;
-    // 458 moved it into friendshipStatus (IGAPIRelationshipInfoDict.followedBy); older builds had it on the user.
-    id follows = IGTSafeValue(IGTSafeValue(user, @"friendshipStatus"), @"followedBy") ?: IGTSafeValue(user, @"followsCurrentUser");
-    if (!IGTFlag(@"followsYouLabel") || ![follows isKindOfClass:NSNumber.class]) { label.hidden = YES; return; }
+    NSNumber *follows = IGTFollowsYou(user);
+    if (!IGTFlag(@"followsYouLabel") || !follows) { label.hidden = YES; return; }
     if (!label) {
         label = [UILabel new];
         label.tag = kFollowLabelTag;
         label.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
-        label.textAlignment = NSTextAlignmentCenter;
-        label.layer.cornerRadius = 9;
-        label.clipsToBounds = YES;
         [header addSubview:label];
     }
-    BOOL yes = [follows boolValue];
-    UIColor *color = yes ? [UIColor colorWithRed:0.20 green:0.78 blue:0.35 alpha:1] : [UIColor colorWithRed:1 green:0.23 blue:0.19 alpha:1];
-    label.text = yes ? @"Follows you" : @"Doesn't follow you";
-    label.textColor = color;
-    label.backgroundColor = [color colorWithAlphaComponent:0.15];
-    CGSize size = [label sizeThatFits:CGSizeMake(200, 20)];
-    label.bounds = CGRectMake(0, 0, size.width + 16, 18);
+    IGTStyleFollowLabel(label, follows.boolValue, 18);
     label.center = CGPointMake(anchor.x - 8 - label.bounds.size.width / 2, anchor.y);
     label.hidden = NO;
     [header bringSubviewToFront:label];
 }
 
+#pragma mark - Action button at the top of profiles
+
+static NSString *IGTUserText(id user, NSString *key) {
+    id v = IGTSafeValue(user, key);
+    if ([v isKindOfClass:NSURL.class]) v = [v absoluteString];
+    return [v isKindOfClass:NSString.class] && [v length] ? v : ([v isKindOfClass:NSNumber.class] ? [v description] : nil);
+}
+
+// The biggest profile picture Instagram knows about; `fallback` if there's no URL or the download fails.
+static void IGTFetchProfilePicture(id user, UIImage *fallback, void (^done)(UIImage *image)) {
+    NSString *url = IGTUserText(IGTSafeValue(user, @"hdProfilePicUrlInfo"), @"urlString") ?: IGTUserText(user, @"profilePicURLString");
+    NSURL *u = url ? [NSURL URLWithString:url] : nil;
+    if (!u) { done(fallback); return; }
+    [[NSURLSession.sharedSession dataTaskWithURL:u completionHandler:^(NSData *data, NSURLResponse *r, NSError *e) {
+        UIImage *image = data ? [UIImage imageWithData:data] : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{ done(image ?: fallback); });
+    }] resume];
+}
+
+static void IGTCopy(NSString *text, NSString *what) {
+    if (!text.length) { IGTToast([what stringByAppendingString:@" is empty"]); return; }
+    UIPasteboard.generalPasteboard.string = text;
+    IGTToast([what stringByAppendingString:@" copied"]);
+}
+
+static NSString *IGTProfileLink(id user) {
+    NSString *name = IGTUserText(user, @"username");
+    return name ? [@"https://www.instagram.com/" stringByAppendingString:name] : nil;
+}
+
+static void IGTShowProfileInfo(id user) {
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    for (NSArray<NSString *> *f in @[@[@"Username", @"username"], @[@"Name", @"fullName"], @[@"User ID", @"pk"],
+                                     @[@"Posts", @"mediaCount"], @[@"Followers", @"followerCount"], @[@"Following", @"followingCount"],
+                                     @[@"Category", @"category"], @[@"Pronouns", @"pronouns"], @[@"Link", @"externalURLString"]]) {
+        id raw = IGTSafeValue(user, f[1]);
+        NSString *v = [raw isKindOfClass:NSArray.class] ? [raw componentsJoinedByString:@", "] : IGTUserText(user, f[1]);
+        if (v.length) [lines addObject:[NSString stringWithFormat:@"%@: %@", f[0], v]];
+    }
+    for (NSArray<NSString *> *f in @[@[@"Private", @"isPrivate"], @[@"Verified", @"isVerified"]]) {
+        id v = IGTSafeValue(user, f[1]);
+        if ([v isKindOfClass:NSNumber.class]) [lines addObject:[NSString stringWithFormat:@"%@: %@", f[0], [v boolValue] ? @"Yes" : @"No"]];
+    }
+    NSNumber *follows = IGTFollowsYou(user);
+    if (follows) [lines addObject:follows.boolValue ? @"Follows you" : @"Doesn't follow you"];
+    NSString *bio = IGTUserText(user, @"biography");
+    NSString *text = [lines componentsJoinedByString:@"\n"];
+    if (bio) text = [text stringByAppendingFormat:@"\n\n%@", bio];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Profile Info" message:text preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"Copy All" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { IGTCopy(text, @"Info"); }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
+    [IGTTopViewController() presentViewController:a animated:YES completion:nil];
+}
+
+// Runs one of the menu's actions on the profile `header` belongs to.
+static void IGTProfileAction(UIView *header, NSString *action) {
+    UIViewController *profile = header ? IGTProfileController(header) : nil;
+    id user = [profile respondsToSelector:@selector(user)] ? [profile performSelector:@selector(user)] : nil;
+    if (!user) { IGTToast(@"Profile not loaded yet"); return; }
+    if ([action isEqualToString:@"picture"] || [action isEqualToString:@"savePicture"]) {
+        BOOL save = [action isEqualToString:@"savePicture"];
+        IGTFetchProfilePicture(user, nil, ^(UIImage *image) {
+            if (!image) { IGTToast(@"Couldn't load the profile picture"); return; }
+            if (!save) { IGTShowImage(image); return; }
+            UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil);
+            IGTToast(@"Saved to Photos");
+        });
+    } else if ([action isEqualToString:@"info"]) IGTShowProfileInfo(user);
+    else if ([action isEqualToString:@"username"]) IGTCopy(IGTUserText(user, @"username"), @"Username");
+    else if ([action isEqualToString:@"name"]) IGTCopy(IGTUserText(user, @"fullName"), @"Name");
+    else if ([action isEqualToString:@"bio"]) IGTCopy(IGTUserText(user, @"biography"), @"Bio");
+    else if ([action isEqualToString:@"id"]) IGTCopy(IGTUserText(user, @"pk"), @"User ID");
+    else if ([action isEqualToString:@"link"]) IGTCopy(IGTProfileLink(user), @"Link");
+    else if ([action isEqualToString:@"share"]) {
+        NSString *link = IGTProfileLink(user);
+        UIViewController *top = IGTTopViewController();
+        if (!link || !top) return;
+        UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[[NSURL URLWithString:link]] applicationActivities:nil];
+        share.popoverPresentationController.sourceView = header;
+        [top presentViewController:share animated:YES completion:nil];
+    }
+}
+
+static UIMenu *IGTProfileMenu(UIView *header) {
+    __weak UIView *weakHeader = header;
+    UIAction *(^item)(NSString *, NSString *, NSString *) = ^(NSString *title, NSString *icon, NSString *action) {
+        return [UIAction actionWithTitle:title image:[UIImage systemImageNamed:icon] identifier:nil
+                                 handler:^(UIAction *a) { IGTProfileAction(weakHeader, action); }];
+    };
+    UIMenu *copy = [UIMenu menuWithTitle:@"Copy" image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil options:0 children:@[
+        item(@"Username", @"at", @"username"), item(@"Name", @"person", @"name"), item(@"Bio", @"text.alignleft", @"bio"),
+        item(@"User ID", @"number", @"id"), item(@"Profile Link", @"link", @"link"),
+    ]];
+    return [UIMenu menuWithTitle:@"" children:@[
+        item(@"Profile Info", @"info.circle", @"info"),
+        item(@"View Profile Picture", @"person.crop.circle", @"picture"),
+        item(@"Save Profile Picture", @"square.and.arrow.down", @"savePicture"),
+        copy,
+        item(@"Share Profile", @"square.and.arrow.up", @"share"),
+    ]];
+}
+
+// Placed at `anchor` (right to left); returns the new anchor left of it, or `anchor` when it's off.
+static CGPoint IGTLayoutActionButton(UIView *header, CGPoint anchor) {
+    UIButton *button = (UIButton *)[header viewWithTag:kActionButtonTag];
+    if (!IGTFlag(@"profileActionButton")) { button.hidden = YES; return anchor; }
+    if (!button) {
+        __weak UIView *weakHeader = header;
+        button = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *a) {
+            IGTProfileAction(weakHeader, IGTString(@"profileActionTap"));
+        }]];
+        button.tag = kActionButtonTag;
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular];
+        [button setImage:[UIImage systemImageNamed:@"info.circle" withConfiguration:config] forState:UIControlStateNormal];
+        button.tintColor = UIColor.labelColor; // like Instagram's header icons in light and dark mode
+        button.accessibilityLabel = @"IGG profile actions";
+        button.menu = IGTProfileMenu(header);
+        button.frame = CGRectMake(0, 0, 36, 36);
+        [header addSubview:button];
+    }
+    // "Show Menu" opens the menu on tap; any other choice runs that action, and a long-press still opens the menu.
+    button.showsMenuAsPrimaryAction = [IGTString(@"profileActionTap") isEqualToString:@"menu"];
+    button.hidden = NO;
+    button.center = CGPointMake(anchor.x - 4 - 18, anchor.y);
+    [header bringSubviewToFront:button];
+    return CGPointMake(button.frame.origin.x, anchor.y);
+}
+
 // Your own profile (root of the Profile tab): settings pill, and remember your account id for the tracker.
-// Anyone else's profile: the follow label in the same spot.
+// Anyone else's profile: the follow label in the same spot. Both get the action button closest to Instagram's buttons.
 static void IGTLayoutProfilePill(UIView *header) {
     UIViewController *profile = IGTProfileController(header);
     UIButton *pill = (UIButton *)[header viewWithTag:kProfileButtonTag];
-    UIView *label = [header viewWithTag:kFollowLabelTag];
-    if (!profile) { pill.hidden = YES; label.hidden = YES; return; }
-    CGPoint anchor = IGTTrailingAnchor(header, @[(id)pill ?: (id)NSNull.null, (id)label ?: (id)NSNull.null]);
+    UIView *label = [header viewWithTag:kFollowLabelTag], *action = [header viewWithTag:kActionButtonTag];
+    if (!profile) { pill.hidden = YES; label.hidden = YES; action.hidden = YES; return; }
+    CGPoint anchor = IGTTrailingAnchor(header, @[(id)pill ?: (id)NSNull.null, (id)label ?: (id)NSNull.null, (id)action ?: (id)NSNull.null]);
+    anchor = IGTLayoutActionButton(header, anchor);
     if (profile.navigationController.viewControllers.firstObject != profile) {
         pill.hidden = YES;
         IGTLayoutFollowLabel(header, profile, anchor);
@@ -201,7 +350,7 @@ static BOOL IGTIsThreadsItem(id o) {
 %end
 %end
 
-#pragma mark - Profile photo zoom (double-tap)
+#pragma mark - Hold to zoom the profile photo
 
 %group Avatar
 %hook IGProfileAvatarView
@@ -210,17 +359,81 @@ static BOOL IGTIsThreadsItem(id o) {
     if (objc_getAssociatedObject(self, &kAvatarGestureKey)) return;
     __weak UIView *weakAvatar = self;
     IGTBlockTarget *target = [IGTBlockTarget new];
-    target.block = ^(UITapGestureRecognizer *g) {
-        if (!IGTFlag(@"profilePhotoZoom") || !weakAvatar) return;
+    target.block = ^(UILongPressGestureRecognizer *g) {
+        if (g.state != UIGestureRecognizerStateBegan || !IGTFlag(@"profilePhotoZoom") || !weakAvatar) return;
         id pic = IGTIvar(weakAvatar, "_profilePic");
         id image = [pic respondsToSelector:@selector(image)] ? [(UIImageView *)pic image] : nil;
-        IGTShowImage([image isKindOfClass:UIImage.class] ? image : nil);
+        UIImage *shown = [image isKindOfClass:UIImage.class] ? image : nil;
+        UIViewController *profile = IGTProfileController(weakAvatar);
+        id user = [profile respondsToSelector:@selector(user)] ? [profile performSelector:@selector(user)] : nil;
+        if (!user) { IGTShowImage(shown); return; }
+        IGTFetchProfilePicture(user, shown, ^(UIImage *hd) { IGTShowImage(hd); }); // full size instead of the small avatar
     };
-    UITapGestureRecognizer *doubleTap = [[UITapGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
-    doubleTap.numberOfTapsRequired = 2;
-    [self addGestureRecognizer:doubleTap];
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
+    hold.minimumPressDuration = 0.35; // before Instagram's own long-press (0.5 s)
+    [self addGestureRecognizer:hold];
     objc_setAssociatedObject(self, &kAvatarGestureKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
+%end
+%end
+
+#pragma mark - Follow label in followers & following lists
+
+%group FollowList
+%hook IGFollowListCollectionCell
+- (void)layoutSubviews {
+    %orig;
+    UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    UILabel *label = (UILabel *)[cell.contentView viewWithTag:kListLabelTag];
+    UIView *button = IGTIvar(self, "_followButton");
+    NSNumber *follows = IGTFlag(@"followsYouLabelLists") && [button isKindOfClass:UIView.class] && !button.hidden
+        ? IGTFollowsYou([self user]) : nil;
+    // In your own lists only "Doesn't follow you" is news; that also skips your followers list, where everyone follows you.
+    UIResponder *r = cell;
+    while (r && ![r isKindOfClass:objc_getClass("IGFollowListViewController")]) r = r.nextResponder;
+    NSString *context = [IGTIvar(r, "_contextPK") description];
+    if (follows.boolValue && context.length && [context isEqualToString:[NSUserDefaults.standardUserDefaults stringForKey:@"igg.myPK"]])
+        follows = nil;
+    if (!follows) { label.hidden = YES; return; }
+    if (!label) {
+        label = [UILabel new];
+        label.tag = kListLabelTag;
+        label.font = [UIFont systemFontOfSize:9 weight:UIFontWeightBold];
+        [cell.contentView addSubview:label];
+    }
+    IGTStyleFollowLabel(label, follows.boolValue, 13);
+    CGRect f = [button convertRect:button.bounds toView:cell.contentView];
+    label.center = CGPointMake(CGRectGetMidX(f), MIN(CGRectGetMaxY(f) + 3 + 6.5, cell.contentView.bounds.size.height - 6.5));
+    label.hidden = NO;
+}
+%end
+%end
+
+#pragma mark - Profile spoofing (your own profile, this device only)
+
+static BOOL gSpoofOn;
+
+// The spoofed value for `key` when `user` is you, else nil.
+static NSString *IGTSpoofed(id user, NSString *key) {
+    if (!gSpoofOn) return nil;
+    NSString *value = IGTString(key);
+    if (!value.length) return nil;
+    NSString *me = [NSUserDefaults.standardUserDefaults stringForKey:@"igg.myPK"];
+    return me.length && [[IGTSafeValue(user, @"pk") description] isEqualToString:me] ? value : nil;
+}
+
+static NSNumber *IGTSpoofedCount(id user, NSString *key) {
+    NSString *v = IGTSpoofed(user, key);
+    return v ? @(v.longLongValue) : nil;
+}
+
+%group Spoof
+%hook IGBaseUser
+- (id)fullName { return IGTSpoofed(self, @"spoofName") ?: %orig; }
+- (id)followerCount { return IGTSpoofedCount(self, @"spoofFollowers") ?: %orig; }
+- (id)followingCount { return IGTSpoofedCount(self, @"spoofFollowing") ?: %orig; }
+- (id)mediaCount { return IGTSpoofedCount(self, @"spoofPosts") ?: %orig; }
+- (id)isVerified { return IGTSpoofed(self, @"spoofVerified") ? @YES : %orig; }
 %end
 %end
 
@@ -240,4 +453,18 @@ static BOOL IGTIsThreadsItem(id o) {
         %init(CopyComments, IGCommentCell = comment);
     if (IGTCanHook(objc_getClass("IGProfileAvatarView"), @selector(layoutSubviews), @"profile photo zoom"))
         %init(Avatar);
+    Class followCell = objc_getClass("IGFollowListCollectionCell");
+    if (IGTCanHook(followCell, @selector(layoutSubviews), @"follow label in lists") && [followCell instancesRespondToSelector:@selector(user)])
+        %init(FollowList);
+    Class user = objc_getClass("IGBaseUser");
+    if (IGTCanHook(user, @selector(fullName), @"profile spoofing") && IGTCanHook(user, @selector(followerCount), @"profile spoofing")
+        && IGTCanHook(user, @selector(followingCount), @"profile spoofing") && IGTCanHook(user, @selector(mediaCount), @"profile spoofing")
+        && IGTCanHook(user, @selector(isVerified), @"profile spoofing")) {
+        %init(Spoof);
+        gSpoofOn = IGTFlag(@"profileSpoof");
+        [NSNotificationCenter.defaultCenter addObserverForName:IGTSettingsChangedNotification object:nil
+                                                         queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            gSpoofOn = IGTFlag(@"profileSpoof");
+        }];
+    }
 }
