@@ -32,8 +32,13 @@ static NSDictionary *IGTSession(void) {
     return gSession;
 }
 
+// When the account last saved, from any install: the server's "updated" (unix time), @0 for no save yet, nil until it answers.
+static NSNumber *gLastSaved;
+static BOOL gLastSavedAsked; // once per session: the main menu builds the Account page on every draw
+
 static void IGTSaveSession(NSString *username, NSString *token) {
-    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"grx.accountLastSaved"]; // belonged to the old session
+    gLastSaved = nil; // belonged to the old session
+    gLastSavedAsked = NO;
     SecItemDelete((__bridge CFDictionaryRef)IGTSessionQuery());
     gSession = nil;
     gSessionLoaded = YES;
@@ -97,13 +102,19 @@ static NSDictionary *IGTAccountPayload(void) {
 
 static void IGTReload(UINavigationController *nav) { [nav.topViewController viewWillAppear:NO]; }
 
-// When this install last saved to the account. Not a page row, so it never syncs or triggers an auto-save.
-static NSString *const kLastSaved = @"grx.accountLastSaved";
-
 static NSString *IGTLastSaved(void) {
-    NSDate *date = [NSUserDefaults.standardUserDefaults objectForKey:kLastSaved];
-    if (![date isKindOfClass:NSDate.class]) return @"Never saved from this install";
-    return [@"Last saved " stringByAppendingString:[NSDateFormatter localizedStringFromDate:date
+    if (!gLastSavedAsked) {
+        gLastSavedAsked = YES;
+        IGTAPI(@"GET", @"settings", nil, ^(NSDictionary *reply, NSString *error) {
+            if (error) return;
+            gLastSaved = [reply[@"updated"] isKindOfClass:NSNumber.class] ? reply[@"updated"] : @0;
+            UIViewController *top = IGTTopViewController();
+            if ([top isKindOfClass:UINavigationController.class]) IGTReload((UINavigationController *)top);
+        });
+    }
+    if (!gLastSaved) return nil;
+    if (!gLastSaved.doubleValue) return @"No saves yet";
+    return [@"Last saved " stringByAppendingString:[NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:gLastSaved.doubleValue]
         dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]];
 }
 
@@ -112,7 +123,7 @@ static void IGTUpload(BOOL quiet, UINavigationController *nav) {
     if (!quiet) IGTAccountSaveFollows();
     IGTAPI(@"PUT", @"settings", IGTAccountPayload(), ^(NSDictionary *reply, NSString *error) {
         if (error) IGTLog(@"account: save failed: %@", error);
-        else [NSUserDefaults.standardUserDefaults setObject:[NSDate date] forKey:kLastSaved];
+        else gLastSaved = [reply[@"updated"] isKindOfClass:NSNumber.class] ? reply[@"updated"] : @(NSDate.date.timeIntervalSince1970);
         if (nav) IGTReload(nav);
         if (error || !quiet) IGTToast(error ? [@"Couldn't save settings: " stringByAppendingString:error] : @"Settings saved to your account");
     });
@@ -221,8 +232,8 @@ NSArray<NSDictionary *> *IGTAccountPage(void) {
         @{ @"title": [NSString stringWithFormat:@"Logged in as %@", user],
            @"footer": @"Saving replaces what your account had. Restoring replaces this install's GRx settings and follower scans. Follower scans also save after each scan.",
            @"items": @[
-            @{ @"title": @"Save Settings to Account", @"subtitle": IGTLastSaved(), @"icon": @"icloud.and.arrow.up",
-               @"action": [^(UINavigationController *nav) { IGTUpload(NO, nav); } copy] },
+            [NSDictionary dictionaryWithObjectsAndKeys:@"Save Settings to Account", @"title", @"icloud.and.arrow.up", @"icon",
+                [^(UINavigationController *nav) { IGTUpload(NO, nav); } copy], @"action", IGTLastSaved(), @"subtitle", nil], // no subtitle until the server answers
             @{ @"title": @"Restore from Account", @"icon": @"icloud.and.arrow.down",
                @"action": [^(UINavigationController *nav) {
                    IGTConfirm(@"Replace this install's GRx settings and follower scans with your account's?", @"Restore", ^{ IGTRestore(); });
