@@ -11,6 +11,7 @@
 @interface IGDirectThreadViewController : UIViewController @end
 @interface IGDirectThreadLastSeenMessageTracker : NSObject
 - (void)markLastMessageAsSeen;
+- (void)beginTracking;
 @end
 @interface IGDirectThreadViewFeatureManager : NSObject @end
 @interface IGNotificationBar : NSObject @end
@@ -217,13 +218,25 @@ static void IGTUpdateSeenButton(UIViewController *vc) {
     gThreadVC = self;
     IGTPrivacyRecentAdd(@"dmRecentChats", IGTThreadId(self), IGTThreadName(self));
     IGTUpdateSeenButton(self);
-    if (!IGTHoldDMSeen()) IGTMarkChatSeen(YES); // the tracker can run before this screen appears and hold an always-seen chat
+    if (!IGTHoldDMSeen()) { // the tracker can start before this screen appears and hold an always-seen chat
+        gBypassDMSeen = YES;
+        [gPendingTracker beginTracking];
+        gBypassDMSeen = NO;
+        IGTMarkChatSeen(YES);
+    }
 }
 %end
 %end
 
 %group DMSeen
 %hook IGDirectThreadLastSeenMessageTracker
+// 458's Swift code calls updateLastSeenMessage directly (past the hooks below), but it does nothing until tracking
+// starts; markLastMessageAsSeen still works without it.
+- (void)beginTracking {
+    gPendingTracker = self;
+    if (IGTHoldDMSeen()) return;
+    %orig;
+}
 - (void)updateLastSeenMessage {
     if (IGTHoldDMSeen()) { gPendingTracker = self; return; }
     %orig;
@@ -319,7 +332,8 @@ static NSString *IGTCleanLink(NSString *text) {
         %init(StoryReply, IGStoryViewerMessageSendService = reply);
 
     Class tracker = objc_getClass("_TtC36IGDirectThreadLastSeenMessageTracker36IGDirectThreadLastSeenMessageTracker");
-    if (IGTCanHook(tracker, @selector(updateLastSeenMessage), @"DM seen")
+    if (IGTCanHook(tracker, @selector(beginTracking), @"DM seen")
+        && IGTCanHook(tracker, @selector(updateLastSeenMessage), @"DM seen")
         && IGTCanHook(tracker, @selector(markLastMessageAsSeen), @"DM seen")
         && IGTCanHook(tracker, @selector(markNewestMessageSeenAfterUpdateAwayFromBottomWithIsEnabled:isActiveAndNearBottom:), @"DM seen")
         && IGTCanHook(objc_getClass("IGDirectThreadViewController"), @selector(viewDidAppear:), @"DM seen button")) {
