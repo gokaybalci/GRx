@@ -16,6 +16,8 @@ NSString *IGTString(NSString *key) {
     return [v isKindOfClass:NSString.class] ? v : @"";
 }
 
+double IGTNumber(NSString *key) { return [NSUserDefaults.standardUserDefaults doubleForKey:IGTKey(key)]; }
+
 NSString *IGTOnOff(NSString *key) { return IGTFlag(key) ? @"On" : @"Off"; }
 
 static void IGTApplyAppearance(UIWindow *w) {
@@ -492,6 +494,17 @@ static char kHeaderTapKey;
         cell.accessoryView = IGTChevron(label);
     } else if (item[@"page"] || item[@"action"] || info) {
         cell.accessoryView = IGTChevron(item[@"detail"] ? ((IGTDetailBlock)item[@"detail"])() : nil);
+    } else if (item[@"slider"]) {
+        UISlider *slider = [[UISlider alloc] initWithFrame:CGRectMake(0, 0, 140, 32)];
+        slider.minimumValue = [item[@"slider"][0] floatValue];
+        slider.maximumValue = [item[@"slider"][1] floatValue];
+        slider.value = IGTNumber(key);
+        slider.minimumTrackTintColor = UIColor.whiteColor;
+        __weak UISlider *weakSlider = slider;
+        [slider addAction:[UIAction actionWithHandler:^(UIAction *a) { IGTSet(key, @(weakSlider.value)); }]
+            forControlEvents:UIControlEventValueChanged];
+        cell.accessoryView = slider;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
     } else if (item[@"color"]) {
         UIColorWell *well = [[UIColorWell alloc] initWithFrame:CGRectMake(0, 0, 32, 32)];
         well.supportsAlpha = NO;

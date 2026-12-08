@@ -18,6 +18,7 @@ BOOL IGTKeychainFixOn(void);       // "Keep me logged in"; true until set, also 
 // Settings (Settings.mm). Stored on the device in NSUserDefaults; defaults live in the schema there.
 BOOL IGTFlag(NSString *key);
 NSString *IGTString(NSString *key);
+double IGTNumber(NSString *key);
 void IGTSet(NSString *key, id value);
 void IGTOpenSettings(void);
 // Settings pages (Pages/*.mm, one file per page). A page is an array of sections:
@@ -25,6 +26,7 @@ void IGTOpenSettings(void);
 // An item is a dictionary; what it has decides the row:
 //   key + default (BOOL)      → switch                 key + default + choices → pick one, shows the label
 //   key + default + color     → color well             page: IGTPageBlock     → opens a sub-page
+//   key + default + slider: @[min, max] → slider (stores a number)
 //   action: IGTActionBlock    → runs on tap            info: text             → "How It Works" row
 // Optional on any row: title, subtitle, icon (SF Symbol name), badge (@"New"), detail (IGTDetailBlock, gray
 // text before the chevron). Defaults are registered from every page, sub-pages included.
