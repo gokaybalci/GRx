@@ -55,6 +55,10 @@ static NSDictionary *IGTMenuRow(NSString *title, NSString *icon, NSString *subti
 static NSArray<NSDictionary *> *IGTRootPage(void) {
     return @[
         @{ @"items": @[
+            @{ @"title": @"Account", @"icon": @"person.crop.circle", @"page": [^{ return IGTAccountPage(); } copy],
+               @"detail": [^{ return IGTAccountName() ?: @"Log In"; } copy] },
+        ] },
+        @{ @"items": @[
             IGTMenuRow(@"Privacy", @"eye.slash", @"Seen receipts, typing, screenshots", ^{ return IGTPrivacyPage(); }),
             IGTMenuRow(@"Downloads", @"arrow.down.circle", @"Action buttons, quality, auto-save", ^{ return IGTDownloadsPage(); }),
             IGTMenuRow(@"Ads & Clutter", @"megaphone", @"Ads, suggestions, buttons you don't use", ^{ return IGTAdsPage(); }),
@@ -91,12 +95,17 @@ static void IGTWalk(NSArray<NSDictionary *> *sections, NSString *pageTitle, int 
         }
 }
 
-void IGTExportSettings(UIViewController *from) {
+NSDictionary *IGTSettingsSnapshot(void) {
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
     IGTWalk(IGTRootPage(), nil, 0, ^(NSDictionary *it, NSString *page) {
         id v = it[@"default"] ? [NSUserDefaults.standardUserDefaults objectForKey:IGTKey(it[@"key"])] : nil;
         if (v) settings[it[@"key"]] = v;
     });
+    return settings;
+}
+
+void IGTExportSettings(UIViewController *from) {
+    NSDictionary *settings = IGTSettingsSnapshot();
     NSDateFormatter *stamp = [NSDateFormatter new];
     stamp.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
     stamp.dateFormat = @"yyyy-MM-dd HH.mm"; // sorts by date in Files; no ":" (not allowed in file names)

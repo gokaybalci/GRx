@@ -37,6 +37,9 @@ typedef NSString *(^IGTDetailBlock)(void);
 NSString *IGTOnOff(NSString *key); // @"On" / @"Off" for a flag, for detail blocks
 UIViewController *IGTPageViewController(NSString *title, IGTPageBlock page); // push your own sub-pages with this
 void IGTExportSettings(UIViewController *from); // every setting as a .plist, saved to Files
+NSDictionary *IGTSettingsSnapshot(void);        // every page setting's stored value, key without "grx."
+// Pages/About.mm: applies a backup (only known keys with the right type); count applied, or -1 if not a dictionary.
+int IGTApplySettings(id plist);
 
 // One function per page; an empty array hides the page's row in the main menu.
 NSArray<NSDictionary *> *IGTPrivacyPage(void);
@@ -55,6 +58,8 @@ NSArray<NSDictionary *> *IGTInterfacePage(void);
 NSArray<NSDictionary *> *IGTThemesPage(void);
 NSArray<NSDictionary *> *IGTGeneralPage(void);
 NSArray<NSDictionary *> *IGTAboutPage(void); // the "GRx" page: icon, backups, troubleshooting
+NSArray<NSDictionary *> *IGTAccountPage(void); // GRx account: log in, save/restore settings on the server
+NSString *IGTAccountName(void);                // logged-in GRx username, or nil
 
 // Selected chat theme as @{background, accent} UIColors, or nil for Instagram's own.
 NSDictionary *IGTChatThemeColors(void);

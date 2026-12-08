@@ -126,6 +126,7 @@ Features grouped by area.
 - ➕ Allow more accounts (raise the account-switcher limit)
 - ➕ Clear cache (auto); clear app badge
 - ➕ Settings export, import, backup and reset; passcode on settings
+- ✅ GRx account: save settings to the grx server and restore them on another install, optional auto-save (`accountAutoSync`)
 - ➕ Custom in-app notification style
 - ➕ Fix duplicate notifications
 - ✅ In-app settings screen (long-press Home tab, or 3-finger long-press anywhere); defaults set to the owner's preferences
