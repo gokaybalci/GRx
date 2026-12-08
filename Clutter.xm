@@ -12,6 +12,7 @@
 @interface IGSearchBarSectionController : NSObject @end
 @interface IGSearchBarWithFilterButtonController : NSObject @end
 @interface IGScopedDefaults : NSObject @end
+@interface IGQuickSnapClippingHostView : UIView @end
 
 static BOOL IGTClassHas(id o, NSString *part) {
     return o && [NSStringFromClass([o class]) rangeOfString:part].location != NSNotFound;
@@ -138,6 +139,17 @@ static NSSet *IGTInboxIntroKeys(void) {
 %end
 %end
 
+// The Instants corner stack floating at the side of the chats list lives in this host view (458).
+%group InstantsStack
+%hook IGQuickSnapClippingHostView
+- (void)layoutSubviews {
+    %orig;
+    if (IGTFlag(@"hideInstantsStack")) ((UIView *)self).hidden = YES;
+}
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event { return IGTFlag(@"hideInstantsStack") ? NO : %orig; }
+%end
+%end
+
 %ctor {
     if (IGTIsExtension()) return;
     Class viewer = objc_getClass("IGStoryViewerViewController");
@@ -164,4 +176,8 @@ static NSSet *IGTInboxIntroKeys(void) {
         && IGTCanHook(objc_getClass("IGSearchBarWithFilterButtonController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search"))
         %init(MetaAISearch);
     if (IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(boolForKey:), @"inbox intro sheets")) %init(InboxIntros);
+    Class stack = objc_getClass("_TtC40IGQuickSnapCornerStackCardHostController27IGQuickSnapClippingHostView");
+    if (IGTCanHook(stack, @selector(layoutSubviews), @"Instants corner stack")
+        && IGTCanHook(stack, @selector(pointInside:withEvent:), @"Instants corner stack"))
+        %init(InstantsStack, IGQuickSnapClippingHostView = stack);
 }

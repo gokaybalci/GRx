@@ -1,17 +1,18 @@
 // Chat clutter and links: hide call and Blend buttons, open web links in the browser.
 #import "IGT.h"
 
-@interface IGDirectThreadCallButtonsComponent : NSObject @end
+@interface IGDirectThreadCallButtonsCoordinator : NSObject @end
 @interface IGDirectThreadBlendButtonController : NSObject @end
 @interface IGBrowserController : NSObject @end
 
 %group CallButtons
-%hook IGDirectThreadCallButtonsComponent
-// 458 builds the header's audio/video bar items here; the coordinator's hasVideoCallButton only reports them.
-- (id)createCallingButtons {
-    id buttons = %orig;
-    if (IGTFlag(@"hideChatCallButtons") && [buttons isKindOfClass:NSArray.class]) return @[];
-    return buttons;
+%hook IGDirectThreadCallButtonsCoordinator
+// Same as Regram: with no coordinator, the thread header has no call buttons (or call menu) to show.
+- (id)initWithDelegate:(id)delegate videoCallIcon:(NSUInteger)video audioCallIcon:(NSUInteger)audio {
+    return IGTFlag(@"hideChatCallButtons") ? nil : %orig;
+}
+- (id)initWithDelegate:(id)delegate {
+    return IGTFlag(@"hideChatCallButtons") ? nil : %orig;
 }
 %end
 %end
@@ -44,8 +45,9 @@
 
 %ctor {
     if (IGTIsExtension()) return;
-    if (IGTCanHook(objc_getClass("IGDirectThreadCallButtonsComponent"), @selector(createCallingButtons), @"hide call buttons"))
-        %init(CallButtons);
+    Class calls = objc_getClass("IGDirectThreadCallButtonsCoordinator");
+    if (IGTCanHook(calls, @selector(initWithDelegate:videoCallIcon:audioCallIcon:), @"hide call buttons")
+        && IGTCanHook(calls, @selector(initWithDelegate:), @"hide call buttons")) %init(CallButtons);
     if (IGTCanHook(objc_getClass("IGDirectThreadBlendButtonController"), @selector(blendBarButtonItem), @"hide Blend"))
         %init(Blend);
     if (IGTCanHook(objc_getClass("IGBrowserController"),

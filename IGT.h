@@ -60,6 +60,7 @@ NSArray<NSDictionary *> *IGTGeneralPage(void);
 NSArray<NSDictionary *> *IGTAboutPage(void); // the "GRx" page: icon, backups, troubleshooting
 NSArray<NSDictionary *> *IGTAccountPage(void); // GRx account: log in, save/restore settings on the server
 NSString *IGTAccountName(void);                // logged-in GRx username, or nil
+void IGTAccountSaveFollows(void);              // backs up the follower scans to the GRx account, if logged in
 
 // Selected chat theme as @{background, accent} UIColors, or nil for Instagram's own.
 NSDictionary *IGTChatThemeColors(void);
@@ -80,6 +81,7 @@ NSString *IGTHexFromColor(UIColor *color);
 
 void IGTShowImage(UIImage *image);
 UIImage *IGTPillImage(void);
+UIImage *IGTPillOutlineImage(void);
 UIButton *IGTPillButton(NSString *label, void (^tap)(void));
 UIImage *IGTAppIconImage(NSString *name);
 NSString *IGTLongestText(UIView *root);
@@ -152,6 +154,9 @@ NSNumber *IGTTrackedFollower(NSString *pk);
 NSDictionary *IGTFollowList(NSString *name); // @"Followers"/@"Following": snapshot {pk: username}, pics {pk: url}, date, changes
 NSInteger IGTFollowScanCount(void);
 BOOL IGTFollowScanRunning(void);
+NSString *IGTFollowScanProgress(void);       // "Followers (1 of 2): 340 of 1,204", or nil when idle
+NSDictionary *IGTFollowData(void);           // everything GRx-follows.json holds, for the account backup
+void IGTReplaceFollowData(NSDictionary *data);
 id IGTCurrentUser(void); // your IGUser, or nil
 extern NSString *const IGTFollowScanChangedNotification; // a scan started or ended
 NSDictionary *IGTProfileAnalyzerRow(NSDictionary *menuRow); // main-menu row that opens the dashboard

@@ -16,6 +16,7 @@
 @interface IGProfileViewController : UIViewController
 - (id)navigationBarController;
 @end
+@interface IGBadgedNavigationButton : UIView @end
 @interface NSObject (GRxProfileNav)
 - (id)navigationItemsController;
 @end
@@ -422,12 +423,35 @@ static BOOL IGTIsThreadsItem(id o) {
 
 #pragma mark - Threads button in the profile top bar
 
+// 458: -barcelonaButton builds a new button on each call; the one on screen is in these strong Swift
+// ivars (no type encoding, so IGTIvar can't read them).
+static id IGTSwiftIvar(id obj, const char *name) {
+    Ivar iv = obj ? class_getInstanceVariable(object_getClass(obj), name) : NULL;
+    return iv ? (__bridge id)*(void **)((uint8_t *)(__bridge void *)obj + ivar_getOffset(iv)) : nil;
+}
+
+static char kThreadsButtonKey;
+
+static void IGTMarkThreadsButton(id nav) {
+    UIView *view = IGTSwiftIvar(nav, "barcelonaButtonView");
+    if (![view isKindOfClass:UIView.class]) return;
+    objc_setAssociatedObject(view, &kThreadsButtonKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    view.hidden = YES;
+    [view setNeedsLayout];
+}
+
 %group ThreadsButton
 %hook IGProfileNavigationItemsController
+- (id)barcelonaButton {
+    id button = %orig;
+    if (IGTFlag(@"hideThreadsButton")) IGTMarkThreadsButton(self);
+    return button;
+}
+
 - (NSArray *)generateBarButtonItems:(id)items placement:(NSInteger)placement {
     NSArray *result = %orig;
     if (!IGTFlag(@"hideThreadsButton") || ![result isKindOfClass:NSArray.class]) return result;
-    id threads = [self barcelonaButton];
+    id threads = IGTSwiftIvar(self, "barcelonaButtonItem");
     if (!threads) return result;
     return [result filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id item, NSDictionary *b) {
         return item != threads && !([item isKindOfClass:UIBarButtonItem.class] && [item customView] == threads);
@@ -440,9 +464,24 @@ static BOOL IGTIsThreadsItem(id o) {
 - (void)viewDidLayoutSubviews {
     %orig;
     if (!IGTFlag(@"hideThreadsButton")) return;
-    id threads = [[[self navigationBarController] navigationItemsController] barcelonaButton];
-    if ([threads isKindOfClass:UIBarButtonItem.class]) threads = [threads customView];
-    if ([threads isKindOfClass:UIView.class]) [threads setHidden:YES];
+    id nav = [[self navigationBarController] navigationItemsController];
+    UIBarButtonItem *item = IGTSwiftIvar(nav, "barcelonaButtonItem");
+    if ([item isKindOfClass:UIBarButtonItem.class]) {
+        if (@available(iOS 16.0, *)) item.hidden = YES; // also drops the iOS 26 glass bubble around it
+        item.customView.hidden = YES;
+    }
+    IGTMarkThreadsButton(nav);
+}
+%end
+
+// Like RyukGram: Swift can show the button again, so its own layout keeps it hidden and zero-width (no gap).
+%hook IGBadgedNavigationButton
+- (void)layoutSubviews {
+    %orig;
+    if (!IGTFlag(@"hideThreadsButton") || !objc_getAssociatedObject(self, &kThreadsButtonKey)) return;
+    UIView *view = (UIView *)self;
+    view.hidden = YES;
+    if (view.frame.size.width > 0) view.frame = (CGRect){view.frame.origin, {0, view.frame.size.height}};
 }
 %end
 %end
@@ -539,10 +578,12 @@ static NSNumber *IGTSpoofedCount(id user, NSString *key) {
     if (IGTCanHook(objc_getClass("IGActivityFeedViewController"), @selector(objectsForListAdapter:), @"Threads notifications"))
         %init(Activity);
     Class profileNav = objc_getClass("_TtC19IGProfileNavigation34IGProfileNavigationItemsController");
+    Class badged = objc_getClass("_TtC19IGProfileNavigation24IGBadgedNavigationButton");
     if (IGTCanHook(profileNav, @selector(generateBarButtonItems:placement:), @"Threads button")
         && IGTCanHook(profileNav, @selector(barcelonaButton), @"Threads button")
-        && IGTCanHook(objc_getClass("IGProfileViewController"), @selector(viewDidLayoutSubviews), @"Threads button"))
-        %init(ThreadsButton, IGProfileNavigationItemsController = profileNav);
+        && IGTCanHook(objc_getClass("IGProfileViewController"), @selector(viewDidLayoutSubviews), @"Threads button")
+        && IGTCanHook(badged, @selector(layoutSubviews), @"Threads button"))
+        %init(ThreadsButton, IGProfileNavigationItemsController = profileNav, IGBadgedNavigationButton = badged);
     Class header = objc_getClass("_TtC24IGProfileNavigationSwift29IGProfileNavigationHeaderView");
     if (IGTCanHook(header, @selector(layoutSubviews), @"profile GRx pill"))
         %init(ProfilePill, IGProfileNavigationHeaderView = header);

@@ -51,6 +51,15 @@ NSString *IGTProfilePicURL(id user) {
     return [url isKindOfClass:NSString.class] && [url length] ? url : nil;
 }
 
+NSDictionary *IGTFollowData(void) { return IGTFollowsData(); }
+
+// Replaces every scan with `data` (a GRx account's copy). Goes through the file so the containers come back mutable.
+void IGTReplaceFollowData(NSDictionary *data) {
+    [[NSJSONSerialization dataWithJSONObject:data options:0 error:nil] writeToURL:IGTFollowsFile() atomically:YES];
+    gFollows = nil;
+    [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
+}
+
 NSInteger IGTFollowScanCount(void) { return [IGTFollowsData()[@"scans"] integerValue]; }
 
 static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSString *, NSString *> *scan, NSDictionary *pics, NSDictionary *privates) {
@@ -125,6 +134,7 @@ id IGTFindUserSession(void) {
 @interface IGTFollowScanner : NSObject
 @property (nonatomic, strong) IGTUserListSource *source;
 @property (nonatomic, copy) NSString *name;
+@property (nonatomic) NSUInteger total; // the profile's count for this list, 0 when unknown
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *scan;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *pics; // pk → profile picture URL
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *privates; // pk → YES for private accounts
@@ -135,6 +145,7 @@ id IGTFindUserSession(void) {
 + (instancetype)scanList:(NSString *)name session:(id)session pk:(NSString *)pk done:(void (^)(BOOL ok))done {
     IGTFollowScanner *s = [self new];
     s.name = name;
+    s.total = [IGTSafeValue(IGTSafeValue(session, @"user"), [name isEqualToString:@"Followers"] ? @"followerCount" : @"followingCount") unsignedIntegerValue];
     s.done = done;
     s.scan = [NSMutableDictionary dictionary];
     s.pics = [NSMutableDictionary dictionary];
@@ -170,6 +181,7 @@ id IGTFindUserSession(void) {
     }
     if (self.scan.count > kIGTFollowLimit) return [self finish:NO why:@"over the limit"];
     if (![self.source moreUsersAvailable]) return [self finish:YES why:@"complete"];
+    [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil]; // progress
     // Slow on purpose: a person scrolling loads a page every few seconds, and so does GRx.
     double delay = 2.5 + arc4random_uniform(2000) / 1000.0;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -192,6 +204,15 @@ static IGTFollowScanner *gScanner;
 
 NSString *const IGTFollowScanChangedNotification = @"GRxFollowScanChanged";
 BOOL IGTFollowScanRunning(void) { return gScanner != nil; }
+
+// "Followers (1 of 2): 340 of 1,204", or nil when no scan runs.
+NSString *IGTFollowScanProgress(void) {
+    if (!gScanner) return nil;
+    NSString *loaded = [NSNumberFormatter localizedStringFromNumber:@(gScanner.scan.count) numberStyle:NSNumberFormatterDecimalStyle];
+    NSString *of = gScanner.total ? [@" of " stringByAppendingString:[NSNumberFormatter localizedStringFromNumber:@(MAX(gScanner.total, gScanner.scan.count))
+                                                                                                   numberStyle:NSNumberFormatterDecimalStyle]] : @"";
+    return [NSString stringWithFormat:@"%@ (%d of 2): %@%@", gScanner.name, [gScanner.name isEqualToString:@"Followers"] ? 1 : 2, loaded, of];
+}
 id IGTCurrentUser(void) { return IGTSafeValue(IGTFindUserSession(), @"user"); }
 
 static void IGTFollowScanEnded(void) {
@@ -225,6 +246,7 @@ void IGTRunFollowScan(BOOL manual) {
                 [d setObject:NSDate.date forKey:@"grx.followScanDone"];
                 IGTFollowsData()[@"scans"] = @(IGTFollowScanCount() + 1);
                 IGTSaveFollows();
+                IGTAccountSaveFollows();
             }
             IGTFollowScanEnded();
             if (manual) IGTToast(ok2 ? @"Follower check done" : @"Follower check stopped. Try again later.");
