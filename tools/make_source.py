@@ -1,4 +1,4 @@
-"""Write a Feather source (AltStore source format) for a built IGG IPA.
+"""Write a Feather source (AltStore source format) for a built GRx IPA.
 
 usage: python3 -I tools/make_source.py IPA DOWNLOAD_URL OUT.json [--icon ICON_URL]
 
@@ -34,21 +34,21 @@ def main():
     igg = read_control_version(os.path.join(os.path.dirname(__file__), '..', 'control'))
     ig = info['CFBundleShortVersionString']
     source = {
-        'name': 'IGG',
+        'name': 'GRx',
         'identifier': 'com.gokaybalci.igg.source',
         'apps': [{
-            'name': 'Instagram (IGG)',
+            'name': 'Instagram (GRx)',
             'bundleIdentifier': info['CFBundleIdentifier'],
             'developerName': 'gokaybalci',
-            'localizedDescription': 'Instagram with the IGG tweak.',
+            'localizedDescription': 'Instagram with the GRx tweak.',
             'iconURL': args.icon,
             'versions': [{
-                # Feather compares this string: Instagram version + IGG version, so either bump updates.
+                # Feather compares this string: Instagram version + GRx version, so either bump updates.
                 'version': f'{ig}-igg{igg}',
                 'date': datetime.date.today().isoformat(),
                 'size': os.path.getsize(args.ipa),
                 'downloadURL': args.url,
-                'localizedDescription': f'Instagram {ig}, IGG {igg}',
+                'localizedDescription': f'Instagram {ig}, GRx {igg}',
                 'minOSVersion': info.get('MinimumOSVersion', '15.0'),
             }],
         }],

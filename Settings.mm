@@ -1,6 +1,6 @@
 // Settings: storage, the main menu, and the screen that draws every page. Each page's rows live in
 // Pages/<Name>.mm (see the page format in IGT.h).
-// Open it from the IGG button on your own profile, the launch banner, a Home-tab long-press,
+// Open it from the GRx button on your own profile, the launch banner, a Home-tab long-press,
 // or a 3-finger long-press anywhere.
 #import "IGT.h"
 
@@ -74,7 +74,7 @@ static NSArray<NSDictionary *> *IGTRootPage(void) {
             IGTMenuRow(@"Interface", @"rectangle.3.group", nil, ^{ return IGTInterfacePage(); }),
             IGTMenuRow(@"Themes", @"paintpalette", nil, ^{ return IGTThemesPage(); }),
             IGTMenuRow(@"General", @"gearshape", nil, ^{ return IGTGeneralPage(); }),
-            IGTMenuRow(@"IGG", @"wrench.and.screwdriver", nil, ^{ return IGTAboutPage(); }),
+            IGTMenuRow(@"GRx", @"wrench.and.screwdriver", nil, ^{ return IGTAboutPage(); }),
         ] },
     ];
 }
@@ -98,7 +98,7 @@ void IGTExportSettings(UIViewController *from) {
     NSDateFormatter *stamp = [NSDateFormatter new];
     stamp.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
     stamp.dateFormat = @"yyyy-MM-dd HH.mm"; // sorts by date in Files; no ":" (not allowed in file names)
-    NSString *name = [NSString stringWithFormat:@"IGG-settings %@.plist", [stamp stringFromDate:NSDate.date]];
+    NSString *name = [NSString stringWithFormat:@"GRx-settings %@.plist", [stamp stringFromDate:NSDate.date]];
     NSURL *url = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:name];
     NSError *err;
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListXMLFormat_v1_0 options:0 error:&err];
@@ -273,14 +273,14 @@ static char kHeaderTapKey;
 - (void)back { [self.navigationController popViewControllerAnimated:YES]; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self reload]; }
 
-// IGG's pill and name; a double tap shows who made it, then fades away.
+// GRx's pill and name; a double tap shows who made it, then fades away.
 - (void)addLogo {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 150)];
     UIImageView *pill = [[UIImageView alloc] initWithImage:IGTPillImage()];
     pill.tintColor = UIColor.whiteColor;
     pill.frame = CGRectMake(0, 14, 64, 64);
     UILabel *name = [UILabel new];
-    name.text = @"IGG";
+    name.text = @"GRx";
     name.textColor = UIColor.whiteColor;
     name.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
     [name sizeToFit];
@@ -539,7 +539,7 @@ void IGTOpenSettings(void) {
     IGTUnlockSettings(^{
         UIViewController *top = IGTTopViewController();
         if (!top || [top isKindOfClass:IGTSettingsNav.class]) return;
-        UIViewController *root = IGTPageViewController(@"IGG", ^{ return IGTRootPage(); });
+        UIViewController *root = IGTPageViewController(@"GRx", ^{ return IGTRootPage(); });
         [top presentViewController:[[IGTSettingsNav alloc] initWithRootViewController:root] animated:YES completion:nil];
     });
 }
@@ -548,10 +548,10 @@ void IGTOpenSettings(void) {
 
 static char kWindowGestureKey;
 
-// Proof that IGG loaded, and a way into settings that needs no Instagram hook: tap the banner.
+// Proof that GRx loaded, and a way into settings that needs no Instagram hook: tap the banner.
 static void IGTShowLaunchBanner(UIWindow *window) {
     UILabel *banner = [UILabel new];
-    banner.text = [NSString stringWithFormat:@"IGG %@ · %d hooks on, %d skipped · Tap for settings (or IGG on your profile)",
+    banner.text = [NSString stringWithFormat:@"GRx %@ · %d hooks on, %d skipped · Tap for settings (or GRx on your profile)",
                    @IGG_VERSION, gIGTHooksOn, gIGTHooksSkipped];
     banner.textColor = UIColor.whiteColor;
     banner.backgroundColor = [UIColor colorWithRed:0.35 green:0.2 blue:0.75 alpha:0.95];
@@ -598,7 +598,7 @@ static void IGTSetUpWindow(UIWindow *w) {
 }
 
 __attribute__((constructor)) static void IGTSettingsInit(void) {
-    if (IGTIsExtension()) { IGTLog(@"loaded, IGG %s", IGG_VERSION); return; }
+    if (IGTIsExtension()) { IGTLog(@"loaded, GRx %s", IGG_VERSION); return; }
     NSMutableDictionary *defaults = [NSMutableDictionary dictionary];
     IGTWalk(IGTRootPage(), nil, 0, ^(NSDictionary *item, NSString *page) {
         if (item[@"default"]) defaults[IGTKey(item[@"key"])] = item[@"default"];
@@ -607,5 +607,5 @@ __attribute__((constructor)) static void IGTSettingsInit(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil
                                                      queue:NSOperationQueue.mainQueue
                                                 usingBlock:^(NSNotification *n) { IGTSetUpWindow(n.object); }];
-    IGTLog(@"loaded, IGG %s, Instagram %@", IGG_VERSION, NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]);
+    IGTLog(@"loaded, GRx %s, Instagram %@", IGG_VERSION, NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]);
 }

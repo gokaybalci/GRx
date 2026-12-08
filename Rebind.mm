@@ -1,4 +1,4 @@
-// Redirect calls to C functions (by symbol name) in every loaded image except IGG itself, by rewriting
+// Redirect calls to C functions (by symbol name) in every loaded image except GRx itself, by rewriting
 // the images' symbol pointer slots (__got / __la_symbol_ptr). Works regardless of whether iOS honors
 // dyld interposing for this signing setup. Used for the keychain fix.
 #import "IGT.h"

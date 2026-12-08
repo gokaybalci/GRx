@@ -12,7 +12,7 @@
 static char kAvatarGestureKey, kCommentGestureKey;
 static const NSInteger kProfileButtonTag = 0x16C3;
 
-#pragma mark - IGG pill on your own profile
+#pragma mark - GRx pill on your own profile
 
 static const NSInteger kFollowLabelTag = 0x16C5;
 
@@ -91,7 +91,7 @@ static void IGTLayoutProfilePill(UIView *header) {
     if (myPK.length && ![myPK isEqualToString:[NSUserDefaults.standardUserDefaults stringForKey:@"igg.myPK"]])
         [NSUserDefaults.standardUserDefaults setObject:myPK forKey:@"igg.myPK"];
     if (!pill) {
-        pill = IGTPillButton(@"IGG settings", ^{ IGTOpenSettings(); });
+        pill = IGTPillButton(@"GRx settings", ^{ IGTOpenSettings(); });
         pill.tag = kProfileButtonTag;
         pill.tintColor = UIColor.labelColor; // match Instagram's header icons in light and dark mode
         pill.layer.shadowOpacity = 0;
@@ -233,7 +233,7 @@ static BOOL IGTIsThreadsItem(id o) {
         && IGTCanHook(profileNav, @selector(barcelonaButton), @"Threads button"))
         %init(ThreadsButton, IGProfileNavigationItemsController = profileNav);
     Class header = objc_getClass("_TtC24IGProfileNavigationSwift29IGProfileNavigationHeaderView");
-    if (IGTCanHook(header, @selector(layoutSubviews), @"profile IGG pill"))
+    if (IGTCanHook(header, @selector(layoutSubviews), @"profile GRx pill"))
         %init(ProfilePill, IGProfileNavigationHeaderView = header);
     Class comment = objc_getClass("_TtC14IGCommentCells13IGCommentCell");
     if (IGTCanHook(comment, @selector(layoutSubviews), @"copy comments"))

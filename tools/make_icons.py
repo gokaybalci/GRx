@@ -1,4 +1,4 @@
-"""Render IGG's alternate app icons into icons/ (build_ipa.py installs them in place of Instagram's).
+"""Render GRx's alternate app icons into icons/ (build_ipa.py installs them in place of Instagram's).
 
 usage: python3 -I tools/make_icons.py
 Each icon is its own concept, drawn at 2048px and downsampled. iOS masks the corners itself.

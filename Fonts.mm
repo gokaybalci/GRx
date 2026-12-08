@@ -1,4 +1,4 @@
-// Fonts page: IGG's own fonts (igg-repo's server) and the Google Fonts catalog, by category. A tapped family
+// Fonts page: GRx's own fonts (igg-repo's server) and the Google Fonts catalog, by category. A tapped family
 // downloads into Library/IGG-Fonts; downloaded families are registered with CoreText at launch so App font can use them.
 #import "IGT.h"
 #import <CoreText/CoreText.h>
@@ -63,7 +63,7 @@ static NSArray<NSDictionary *> *IGTPickFontFiles(NSArray<NSDictionary *> *refs) 
     }]];
 }
 
-// IGG's own font server (igg-repo), with its token; set at build time. Empty: Google Fonts only.
+// GRx's own font server (igg-repo), with its token; set at build time. Empty: Google Fonts only.
 static NSString *IGTFontServer(void) { return @IGG_FONT_SERVER; }
 
 // Downloads every file into a temp folder and moves it into place only if all arrived.
@@ -153,7 +153,7 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
     [self loadCatalog];
 }
 
-// IGG's server list is small and always fetched; Google's catalog is ~3 MB, so it is cached for a week in Caches.
+// GRx's server list is small and always fetched; Google's catalog is ~3 MB, so it is cached for a week in Caches.
 - (void)loadCatalog {
     if (IGTFontServer().length)
         [[NSURLSession.sharedSession dataTaskWithURL:[NSURL URLWithString:[IGTFontServer() stringByAppendingString:@"/fonts.json"]]
@@ -230,7 +230,7 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
     cell.textLabel.text = family;
     UIFont *font = registered ? [UIFont fontWithDescriptor:[UIFontDescriptor fontDescriptorWithFontAttributes:@{ UIFontDescriptorFamilyAttribute: registered }] size:17] : nil;
     cell.textLabel.font = font ?: [UIFont systemFontOfSize:17];
-    cell.detailTextLabel.text = [family isEqualToString:self.downloading] ? @"Downloading…" : registered ? @"Downloaded" : row[@"files"] ? @"IGG" : nil;
+    cell.detailTextLabel.text = [family isEqualToString:self.downloading] ? @"Downloading…" : registered ? @"Downloaded" : row[@"files"] ? @"GRx" : nil;
     cell.accessoryType = registered && [registered isEqualToString:IGTString(@"appFont")] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     return cell;
 }

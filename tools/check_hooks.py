@@ -1,11 +1,11 @@
-"""Check every IGG hook against an Instagram build before shipping it.
+"""Check every GRx hook against an Instagram build before shipping it.
 
 usage: python3 -I tools/check_hooks.py Instagram.ipa|Instagram.app
 
 Reads each IGTCanHook(<class>, @selector(<sel>), ...) from the .xm files, dumps the ObjC classes of
 the app's main binary and FBSharedFramework (methods, category methods), and reports per hook:
-  ok        the class implements the selector itself (IGG will install the hook)
-  MISSING   class or selector not found (IGG will skip it at runtime: find the new name)
+  ok        the class implements the selector itself (GRx will install the hook)
+  MISSING   class or selector not found (GRx will skip it at runtime: find the new name)
   system    a UIKit/AVFoundation class, not in Instagram's binaries (always present)
 Exit status 1 when anything is MISSING.
 """

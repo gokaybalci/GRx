@@ -1,6 +1,6 @@
-# Building Instagram with IGG: handoff note
+# Building Instagram with GRx: handoff note
 
-How to go from a decrypted Instagram IPA and the IGG code to an app on your phone.
+How to go from a decrypted Instagram IPA and the GRx code to an app on your phone.
 Run every command from this folder (`/ssdy/rea/IGConfigTweak`).
 
 ## What you need
@@ -69,7 +69,7 @@ The server (the `igg-repo` project) builds `source.json` from the newest IPA in 
 own. Delete old IPAs there whenever you like.
 
 ### 6. Install on the phone
-In Feather, open the IGG source and tap the update. Installing over the old app keeps your login and
+In Feather, open the GRx source and tap the update. Installing over the old app keeps your login and
 settings, as long as the bundle ID stays the same.
 
 Without the server, you can also AirDrop the IPA to the phone, open it in Feather, and sign and install it there.
@@ -84,6 +84,6 @@ IPAs and `dist/` are git-ignored on purpose. Never commit or publish an Instagra
 
 - **The app crashes at launch:** the IPA probably still had another tweak in it. Rebuild from a clean
   IPA or use `--strip`.
-- **A feature does nothing:** open IGG settings › Debug › Share log and look for `skipped` hooks.
+- **A feature does nothing:** open GRx settings › Debug › Share log and look for `skipped` hooks.
 - **Feather doesn't offer the update:** the version in `control` or in the IPA name didn't change.
 - **`make` can't find `common.mk`:** you forgot `THEOS=~/theos` in front of the command.

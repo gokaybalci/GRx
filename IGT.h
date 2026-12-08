@@ -2,13 +2,13 @@
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
-// Logs to the device console and to IGG.log, in the shared app group when signing grants one, so the
+// Logs to the device console and to GRx.log, in the shared app group when signing grants one, so the
 // notification extension's lines show up too (Settings › Debug › Share log).
 void IGTLogLine(NSString *line);
 NSURL *IGTLogFileURL(void);
 #define IGTLog(fmt, ...) IGTLogLine([NSString stringWithFormat:fmt, ##__VA_ARGS__])
 
-// Signing and storage (Helpers.mm, Keychain.mm). IGG also loads into Instagram's notification extension,
+// Signing and storage (Helpers.mm, Keychain.mm). GRx also loads into Instagram's notification extension,
 // where only the storage fixes run.
 id IGTEntitlement(NSString *key);
 BOOL IGTIsExtension(void);
@@ -52,7 +52,7 @@ NSArray<NSDictionary *> *IGTStoriesArchivePage(void);
 NSArray<NSDictionary *> *IGTInterfacePage(void);
 NSArray<NSDictionary *> *IGTThemesPage(void);
 NSArray<NSDictionary *> *IGTGeneralPage(void);
-NSArray<NSDictionary *> *IGTAboutPage(void); // the "IGG" page: icon, backups, troubleshooting
+NSArray<NSDictionary *> *IGTAboutPage(void); // the "GRx" page: icon, backups, troubleshooting
 
 // Selected chat theme as @{background, accent} UIColors, or nil for Instagram's own.
 NSDictionary *IGTChatThemeColors(void);
@@ -99,7 +99,7 @@ void IGTDownloadMedia(id media);
 void IGTRegisterDownloadedFonts(void);
 UIViewController *IGTGoogleFontsViewController(void);
 
-// Redirect C function calls by symbol name in every image but IGG's (Rebind.mm).
+// Redirect C function calls by symbol name in every image but GRx's (Rebind.mm).
 typedef struct { const char *name; void *replacement; } IGTRebinding;
 void IGTRebindSymbols(const IGTRebinding *rebindings, int count);
 
@@ -126,6 +126,6 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
 
-// IGG page (Pages/About.mm, Links.xm): runs `go` after Face ID / passcode when Lock Settings is on.
+// GRx page (Pages/About.mm, Links.xm): runs `go` after Face ID / passcode when Lock Settings is on.
 void IGTUnlockSettings(void (^go)(void));
 NSArray<NSDictionary *> *IGTShortcutsPage(void); // instagram://igg links

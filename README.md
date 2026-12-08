@@ -1,4 +1,4 @@
-# IGG
+# GRx
 
 A personal Instagram tweak for sideloading (Feather). No jailbreak, no Substrate, no server: every
 feature has a switch in an in-app settings screen, stored on the device.
@@ -49,8 +49,8 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 - Most model and UI code (`IGMedia`, `IGPhoto`, `IGVideo`, `IGTabBar`…) lives in
   `Frameworks/FBSharedFramework.framework`, not the main binary.
 - Instagram ships its own alternate app icons (`CFBundleAlternateIcons`). `build_ipa.py` deletes them and
-  installs IGG's ten from `icons/` (drawn by `tools/make_icons.py`); the icon switcher lists whatever is there.
-- Networking runs on Meta's Tigon stack and MQTT. IGG never touches it.
+  installs GRx's ten from `icons/` (drawn by `tools/make_icons.py`); the icon switcher lists whatever is there.
+- Networking runs on Meta's Tigon stack and MQTT. GRx never touches it.
 
 ## Hook map
 
@@ -111,7 +111,7 @@ llvm-otool -L .theos/obj/IGG.dylib
 
 ## Install and update with Feather
 
-Each IGG version is published under [Releases](https://github.com/gokaybalci/IGG/releases)
+Each GRx version is published under [Releases](https://github.com/gokaybalci/IGG/releases)
 (`IGG.dylib` and the `.deb`). The Instagram IPA is never published here.
 
 1. Keep your own decrypted Instagram IPA in Feather's library.
@@ -124,7 +124,7 @@ Publish a new version (after bumping `Version:` in `control`):
 make clean package FINALPACKAGE=1
 ```
 ```bash
-gh release create v$(grep -oP '^Version: \K.*' control) .theos/obj/IGG.dylib packages/*_$(grep -oP '^Version: \K.*' control)_*.deb --title "IGG $(grep -oP '^Version: \K.*' control)"
+gh release create v$(grep -oP '^Version: \K.*' control) .theos/obj/IGG.dylib packages/*_$(grep -oP '^Version: \K.*' control)_*.deb --title "GRx $(grep -oP '^Version: \K.*' control)"
 ```
 
 ## Check a new Instagram version
@@ -132,7 +132,7 @@ gh release create v$(grep -oP '^Version: \K.*' control) .theos/obj/IGG.dylib pac
 ```bash
 python3 -I tools/check_hooks.py Instagram-new.ipa
 ```
-Lists every IGG hook as `ok`, `MISSING` (renamed or removed in that version: find the new name with
+Lists every GRx hook as `ok`, `MISSING` (renamed or removed in that version: find the new name with
 `tools/objc_dump.py`) or `system`. Run it before building an IPA for a new Instagram release.
 
 ## Build a Feather-ready IPA
@@ -150,7 +150,7 @@ load commands, files, extensions, icons and URL schemes first. The output is uns
 python3 -I tools/make_source.py dist/Instagram_IGG.ipa https://YOUR-HOST/SECRET-PATH/Instagram_IGG.ipa dist/source.json
 ```
 Upload the IPA and `source.json` to the same private place, then in Feather: Sources › Add, paste the
-`source.json` URL. Each new build (new Instagram or IGG version) changes the source's version string,
+`source.json` URL. Each new build (new Instagram or GRx version) changes the source's version string,
 and Feather offers the update. Host both somewhere only you can reach (your own server under an
 unguessable path, or a private storage link): anyone with the link can download the IPA, so don't
 put them in a public GitHub repo.
@@ -172,20 +172,20 @@ Feather checklist:
 - [ ] The device's UDID is in the profile
 - [ ] Bundle ID matches the profile's App ID (a wildcard profile is easiest); keep it different from
       the App Store Instagram if both are installed
-- [ ] Keep `InstagramNotificationExtension.appex` and sign it with the same app group as the app: IGG
+- [ ] Keep `InstagramNotificationExtension.appex` and sign it with the same app group as the app: GRx
       moves Instagram's shared data into that group so notifications show the message, not "Missed updates"
-- [ ] Logs: in IGG settings, Debug › **Share log** sends `IGG.log` from the phone (AirDrop, Notes…).
+- [ ] Logs: in GRx settings, Debug › **Share log** sends `GRx.log` from the phone (AirDrop, Notes…).
   With a USB cable instead:
   ```bash
-  idevicesyslog | grep '\[IGG\]'
+  idevicesyslog | grep '\[GRx\]'
   ```
-  `loaded` means IGG is in. `skipping … hook` names a hook that doesn't match this Instagram version.
+  `loaded` means GRx is in. `skipping … hook` names a hook that doesn't match this Instagram version.
 
 ## Staying alive across Instagram updates
 
 - Every hook is its own `%group`, installed only if the class exists **and implements the method
   itself** (`IGTCanHook`). A renamed class logs `skipping … hook` instead of crashing, and the check
   prevents accidentally hooking a UIKit method app-wide.
-- Chat themes copy the original theme field by field. If a getter is missing, IGG keeps Instagram's
+- Chat themes copy the original theme field by field. If a getter is missing, GRx keeps Instagram's
   theme and logs the theme class's method list, so the key list can be fixed.
 - On each Instagram release, rerun `tools/objc_dump.py` on the hook-map classes and compare.

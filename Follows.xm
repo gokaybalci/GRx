@@ -1,4 +1,4 @@
-// Unfollower tracker. Once a day, while Instagram is open, IGG loads your own Followers and Following
+// Unfollower tracker. Once a day, while Instagram is open, GRx loads your own Followers and Following
 // lists through Instagram's own list loader (your normal login, one page every few seconds), and
 // compares each complete list with the previous one. Lists over kIGTFollowLimit are skipped: loading
 // them would take too long and trip Instagram's rate limits. Data stays in Documents/IGG-follows.json.
@@ -59,7 +59,7 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
             entry[@"changes"] = changes;
         }
         if (lost.count && [name isEqualToString:@"Followers"])
-            message = [NSString stringWithFormat:@"%lu unfollowed you · see IGG settings › Followers", (unsigned long)lost.count];
+            message = [NSString stringWithFormat:@"%lu unfollowed you · see GRx settings › Followers", (unsigned long)lost.count];
     }
     entry[@"snapshot"] = scan;
     entry[@"name"] = name;
@@ -141,7 +141,7 @@ static id IGTFindUserSession(void) {
     }
     if (self.scan.count > kIGTFollowLimit) return [self finish:NO why:@"over the limit"];
     if (![self.source moreUsersAvailable]) return [self finish:YES why:@"complete"];
-    // Slow on purpose: a person scrolling loads a page every few seconds, and so does IGG.
+    // Slow on purpose: a person scrolling loads a page every few seconds, and so does GRx.
     double delay = 2.5 + arc4random_uniform(2000) / 1000.0;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (self.done) [self.source fetchMoreData];
@@ -224,7 +224,7 @@ void IGTRunFollowScan(BOOL manual) {
     };
     self.sections = @[
         @{ @"title": @"Unfollowed you", @"rows": unfollowed,
-           @"footer": @"IGG checks once a day while Instagram is open, and compares with the last check." },
+           @"footer": @"GRx checks once a day while Instagram is open, and compares with the last check." },
         @{ @"title": @"New followers", @"rows": newFollowers },
         @{ @"title": @"Don't follow you back", @"rows": notBack,
            @"footer": [NSString stringWithFormat:@"%@\n%@",

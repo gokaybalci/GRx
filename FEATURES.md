@@ -1,7 +1,7 @@
-# IGG feature roadmap
+# GRx feature roadmap
 
 Features grouped by area.
-✅ = in IGG now · ➕ = can build (each with its own settings switch) · ⛔ = won't build (reason given)
+✅ = in GRx now · ➕ = can build (each with its own settings switch) · ⛔ = won't build (reason given)
 
 ## Feed
 - ✅ Like confirmation (`confirmLikes`)
@@ -107,7 +107,7 @@ Features grouped by area.
 - ➕ Hide UFI buttons; hide the repost button
 - ➕ Hide in-app message, activity and other-account banners
 - ✅ Light or dark override (`appearance`); pure black in dark mode (`trueBlack`)
-- ✅ App icon switcher: ten IGG icons that replace Instagram's (`appIcon`; `icons/`, `tools/make_icons.py`)
+- ✅ App icon switcher: ten GRx icons that replace Instagram's (`appIcon`; `icons/`, `tools/make_icons.py`)
 - ✅ App font: any installed font family, app-wide (`appFont`)
 - ✅ Get more fonts: your server's fonts, then Google Fonts; browse by category (Sans, Serif, Display, Handwriting, Mono), download, use as app font; swipe to delete (`googleFonts`)
 - ➕ Custom fonts in stories and chat

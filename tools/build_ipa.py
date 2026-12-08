@@ -2,11 +2,11 @@
 
 usage: python3 -I tools/build_ipa.py IN.ipa IGG.dylib OUT.ipa [--strip NAME ...]
 
-IGG is loaded by the app and by its notification extension.
+GRx is loaded by the app and by its notification extension.
 
 --strip NAME removes a previously injected tweak (case-insensitive name match): its load commands
 in every binary, its files in the app and PlugIns, its alternate icons and its URL schemes.
-Instagram's alternate app icons are replaced with IGG's own from icons/ (tools/make_icons.py).
+Instagram's alternate app icons are replaced with GRx's own from icons/ (tools/make_icons.py).
 The output is unsigned; Feather signs it.
 """
 import argparse
@@ -160,7 +160,7 @@ def main():
         shutil.copy2(args.dylib, os.path.join(app, 'Frameworks', 'IGG.dylib'))
         for c in patch_macho(os.path.join(app, exe), strip, INJECT_PATH):
             print(exe + ':', c)
-        # The notification extension needs IGG's storage fixes to read the login and show message text;
+        # The notification extension needs GRx's storage fixes to read the login and show message text;
         # its rpath includes @executable_path/../../Frameworks, so the same load path finds the dylib.
         nse = os.path.join(app, 'PlugIns', 'InstagramNotificationExtension.appex')
         if os.path.isdir(nse):

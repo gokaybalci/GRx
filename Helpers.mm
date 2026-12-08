@@ -31,12 +31,12 @@ NSURL *IGTLogFileURL(void) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSURL *dir = IGTSharedAppGroup() ? [fm containerURLForSecurityApplicationGroupIdentifier:IGTSharedAppGroup()] : nil;
     dir = dir ?: [fm URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-    return [dir URLByAppendingPathComponent:@"IGG.log"];
+    return [dir URLByAppendingPathComponent:@"GRx.log"];
 }
 
 void IGTLogLine(NSString *line) {
     if (IGTIsExtension()) line = [@"[notification extension] " stringByAppendingString:line];
-    NSLog(@"[IGG] %@", line);
+    NSLog(@"[GRx] %@", line);
     static dispatch_queue_t queue;
     static NSDateFormatter *stamp;
     static dispatch_once_t once;
@@ -218,7 +218,7 @@ NSString *IGTLongestText(UIView *root) {
     return best;
 }
 
-// IGG's mark: an outline capsule pill with a divider, drawn as a template image so it takes the
+// GRx's mark: an outline capsule pill with a divider, drawn as a template image so it takes the
 // surrounding tint like Instagram's own like/repost icons.
 UIImage *IGTPillImage(void) {
     static UIImage *image;

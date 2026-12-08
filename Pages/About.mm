@@ -1,4 +1,4 @@
-// The "IGG" page: app icon, settings lock, backups, storage, links, troubleshooting.
+// The "GRx" page: app icon, settings lock, backups, storage, links, troubleshooting.
 #import "../IGT.h"
 #import <LocalAuthentication/LocalAuthentication.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -16,7 +16,7 @@ void IGTUnlockSettings(void (^go)(void)) {
     LAContext *ctx = [LAContext new];
     // No passcode on the device means nothing to unlock with: never lock the user out of their settings.
     if (!IGTFlag(@"lockSettings") || gUnlocked || ![ctx canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:nil]) { go(); return; }
-    [ctx evaluatePolicy:LAPolicyDeviceOwnerAuthentication localizedReason:@"Unlock IGG settings" reply:^(BOOL ok, NSError *err) {
+    [ctx evaluatePolicy:LAPolicyDeviceOwnerAuthentication localizedReason:@"Unlock GRx settings" reply:^(BOOL ok, NSError *err) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!ok) return;
             gUnlocked = YES;
@@ -33,7 +33,7 @@ static NSString *IGTBiometryName(void) {
 
 #pragma mark - Backups
 
-// Every IGG setting with its default, as registered from the pages (Settings.mm), without the "igg." prefix.
+// Every GRx setting with its default, as registered from the pages (Settings.mm), without the "igg." prefix.
 static NSDictionary *IGTSettingDefaults(void) {
     NSMutableDictionary *out = [NSMutableDictionary dictionary];
     [[NSUserDefaults.standardUserDefaults volatileDomainForName:NSRegistrationDomain] enumerateKeysAndObjectsUsingBlock:^(NSString *k, id v, BOOL *stop) {
@@ -52,8 +52,8 @@ static void IGTRestoreSettings(NSURL *url) {
     NSData *data = [NSData dataWithContentsOfURL:url];
     if (scoped) [url stopAccessingSecurityScopedResource];
     id plist = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
-    if (![plist isKindOfClass:NSDictionary.class]) { IGTToast(@"That isn't an IGG settings file"); return; }
-    // Only settings this IGG knows, with the right type: a file from another version or app can't plant junk.
+    if (![plist isKindOfClass:NSDictionary.class]) { IGTToast(@"That isn't an GRx settings file"); return; }
+    // Only settings this GRx knows, with the right type: a file from another version or app can't plant junk.
     NSDictionary *defaults = IGTSettingDefaults();
     __block int restored = 0;
     [(NSDictionary *)plist enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) {
@@ -62,7 +62,7 @@ static void IGTRestoreSettings(NSURL *url) {
         if (![v isEqual:[NSUserDefaults.standardUserDefaults objectForKey:[@"igg." stringByAppendingString:k]]]) IGTSet(k, v);
         restored++;
     }];
-    IGTToast(restored ? [NSString stringWithFormat:@"Restored %d settings", restored] : @"No IGG settings in that file");
+    IGTToast(restored ? [NSString stringWithFormat:@"Restored %d settings", restored] : @"No GRx settings in that file");
 }
 
 @interface IGTRestorePicker : NSObject <UIDocumentPickerDelegate>
@@ -92,12 +92,12 @@ static void IGTResetSettings(void) {
         if (![current isEqual:def]) IGTSet(k, def);
         [d removeObjectForKey:full];
     }];
-    IGTToast(@"IGG settings reset");
+    IGTToast(@"GRx settings reset");
 }
 
 static NSArray<NSDictionary *> *IGTBackupsPage(void) {
     return @[
-        @{ @"footer": @"Backups are a .plist file with every IGG setting. Restoring only reads settings this version of IGG knows.",
+        @{ @"footer": @"Backups are a .plist file with every GRx setting. Restoring only reads settings this version of GRx knows.",
            @"items": @[
             @{ @"title": @"Back Up to a File", @"icon": @"square.and.arrow.up",
                @"action": [^(UINavigationController *nav) { IGTExportSettings(nav); } copy] },
@@ -107,7 +107,7 @@ static NSArray<NSDictionary *> *IGTBackupsPage(void) {
         @{ @"items": @[
             @{ @"title": @"Reset All Settings", @"icon": @"arrow.counterclockwise",
                @"action": [^(UINavigationController *nav) {
-                   IGTConfirm(@"Reset every IGG setting to its default?", @"Reset", ^{ IGTResetSettings(); });
+                   IGTConfirm(@"Reset every GRx setting to its default?", @"Reset", ^{ IGTResetSettings(); });
                } copy] },
         ] },
     ];
@@ -161,7 +161,7 @@ static NSArray<NSDictionary *> *IGTStoragePage(void) {
                           IGTDir(NSCachesDirectory)),
             IGTStorageRow(@"Temporary Files", @"Leftovers from downloads, exports and uploads", @"clock.arrow.circlepath",
                           [NSURL fileURLWithPath:NSTemporaryDirectory()]),
-            IGTStorageRow(@"IGG Log", @"Troubleshooting log, also used by Share Log", @"doc.text", IGTLogFileURL()),
+            IGTStorageRow(@"GRx Log", @"Troubleshooting log, also used by Share Log", @"doc.text", IGTLogFileURL()),
         ] },
     ];
 }
@@ -199,7 +199,7 @@ static NSArray<NSDictionary *> *IGTSetupCheckPage(void) {
     id keychain = IGTEntitlement(@"keychain-access-groups");
     NSString *keychainGroup = [keychain isKindOfClass:NSArray.class] ? [keychain firstObject] : nil;
     NSString *push = IGTEntitlement(@"aps-environment");
-    NSString *version = [NSString stringWithFormat:@"IGG %s · Instagram %@ · iOS %@", IGG_VERSION,
+    NSString *version = [NSString stringWithFormat:@"GRx %s · Instagram %@ · iOS %@", IGG_VERSION,
                          NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
     return @[
         @{ @"title": @"Signing", @"items": @[
@@ -208,7 +208,7 @@ static NSArray<NSDictionary *> *IGTSetupCheckPage(void) {
                         expires ? [f stringFromDate:expires] : @"Never (no provisioning profile)"),
             IGTCheckRow(@"Bundle ID", YES, NSBundle.mainBundle.bundleIdentifier ?: @"?"),
         ] },
-        @{ @"title": @"Access", @"footer": @"Without an app group, IGG keeps you logged in with its own fix (General › Keep Me Logged In). "
+        @{ @"title": @"Access", @"footer": @"Without an app group, GRx keeps you logged in with its own fix (General › Keep Me Logged In). "
                                             "Without push, notifications don't arrive: sign with a certificate that allows them.",
            @"items": @[
             IGTCheckRow(@"App Group", group != nil, group ?: @"None: the app and its notification extension can't share data"),
@@ -217,7 +217,7 @@ static NSArray<NSDictionary *> *IGTSetupCheckPage(void) {
             IGTCheckRow(@"Alternate App Icons", UIApplication.sharedApplication.supportsAlternateIcons,
                         UIApplication.sharedApplication.supportsAlternateIcons ? @"Supported" : @"Not supported by this install"),
         ] },
-        @{ @"title": @"IGG", @"items": @[
+        @{ @"title": @"GRx", @"items": @[
             IGTCheckRow(@"Hooks", gIGTHooksSkipped == 0,
                         [NSString stringWithFormat:@"%d on, %d skipped (Share Log lists them)", gIGTHooksOn, gIGTHooksSkipped]),
             IGTCheckRow(@"Versions", YES, version),
@@ -242,7 +242,7 @@ NSArray<NSDictionary *> *IGTAboutPage(void) {
         @{ @"title": @"Settings Lock", @"items": @[
             @{ @"title": @"Lock Settings", @"icon": @"lock", @"detail": [^{ return IGTOnOff(@"lockSettings"); } copy],
                @"page": [^{ return @[
-                   @{ @"footer": @"Asks for Face ID, Touch ID or your passcode before IGG settings open. It stays unlocked until "
+                   @{ @"footer": @"Asks for Face ID, Touch ID or your passcode before GRx settings open. It stays unlocked until "
                                   "Instagram goes to the background. Devices without a passcode can't be locked.",
                       @"items": @[
                        @{ @"key": @"lockSettings", @"title": [NSString stringWithFormat:@"Require %@", IGTBiometryName()],
@@ -250,7 +250,7 @@ NSArray<NSDictionary *> *IGTAboutPage(void) {
                    ] },
                ]; } copy] },
         ] },
-        @{ @"title": @"Your Settings", @"footer": @"Back up IGG's settings to a file, then restore or reset them.", @"items": @[
+        @{ @"title": @"Your Settings", @"footer": @"Back up GRx's settings to a file, then restore or reset them.", @"items": @[
             @{ @"title": @"Backups", @"icon": @"externaldrive.badge.icloud", @"page": [^{ return IGTBackupsPage(); } copy] },
         ] },
         @{ @"title": @"Storage", @"items": @[
@@ -260,15 +260,15 @@ NSArray<NSDictionary *> *IGTAboutPage(void) {
                 IGTToast(@"Badge cleared");
             } copy] },
         ] },
-        @{ @"footer": @"Links that open an IGG screen or turn a setting on or off, for the Shortcuts app and automations.", @"items": @[
+        @{ @"footer": @"Links that open an GRx screen or turn a setting on or off, for the Shortcuts app and automations.", @"items": @[
             @{ @"title": @"Shortcuts & Links", @"icon": @"link", @"page": [^{ return IGTShortcutsPage(); } copy] },
         ] },
         @{ @"title": @"Troubleshooting",
-           @"footer": @"Share Log sends IGG.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes.",
+           @"footer": @"Share Log sends GRx.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes.",
            @"items": @[
             @{ @"title": @"Setup Check", @"subtitle": @"Check how this install was signed: certificate, app group, keychain access",
                @"icon": @"stethoscope", @"page": [^{ return IGTSetupCheckPage(); } copy] },
-            @{ @"key": @"launchBanner", @"title": @"Show the IGG Banner at Launch", @"default": @NO },
+            @{ @"key": @"launchBanner", @"title": @"Show the GRx Banner at Launch", @"default": @NO },
             @{ @"key": @"debugLogging", @"title": @"Log Screen Changes and Feed Item Types", @"default": @NO },
             @{ @"title": @"Share Log", @"icon": @"doc.text", @"action": [^(UINavigationController *nav) {
                 NSURL *log = IGTLogFileURL();

@@ -1,7 +1,7 @@
-// Shortcuts & Links: instagram://igg links open an IGG page or switch a setting, for the Shortcuts app.
-//   instagram://igg                      IGG settings
-//   instagram://igg/<page>               a page, e.g. instagram://igg/privacy
-//   instagram://igg/set/<key>/<on|off|toggle>
+// Shortcuts & Links: instagram://grx links open an GRx page or switch a setting, for the Shortcuts app.
+//   instagram://grx                      GRx settings
+//   instagram://grx/<page>               a page, e.g. instagram://grx/privacy
+//   instagram://grx/set/<key>/<on|off|toggle>
 // Instagram has no "igg" route, so we take those URLs before its scene delegate sees them.
 #import "IGT.h"
 
@@ -12,7 +12,7 @@ static const struct { const char *slug, *title; IGTPageFn page; } kPages[] = {
     {"reels", "Reels", IGTReelsPage}, {"stories", "Stories", IGTStoriesPage}, {"messages", "Messages", IGTMessagesPage},
     {"profiles", "Profiles", IGTProfilesPage}, {"analyzer", "Profile Analyzer", IGTProfileAnalyzerPage},
     {"archive", "Stories Archive", IGTStoriesArchivePage}, {"interface", "Interface", IGTInterfacePage},
-    {"themes", "Themes", IGTThemesPage}, {"general", "General", IGTGeneralPage}, {"igg", "IGG", IGTAboutPage},
+    {"themes", "Themes", IGTThemesPage}, {"general", "General", IGTGeneralPage}, {"grx", "GRx", IGTAboutPage},
 };
 static const int kPageCount = sizeof(kPages) / sizeof(kPages[0]);
 
@@ -41,7 +41,7 @@ static BOOL IGTHandleLink(NSURL *url) {
     IGTLog(@"link %@", url.absoluteString);
     if (parts.count == 3 && [parts[0] isEqualToString:@"set"]) {
         NSString *key = parts[1], *value = parts[2].lowercaseString;
-        if (!IGTIsBoolSetting(key)) { IGTToast([NSString stringWithFormat:@"IGG has no switch called %@", key]); return YES; }
+        if (!IGTIsBoolSetting(key)) { IGTToast([NSString stringWithFormat:@"GRx has no switch called %@", key]); return YES; }
         BOOL on = [value isEqualToString:@"toggle"] ? !IGTFlag(key) : [value isEqualToString:@"on"];
         if (![value isEqualToString:@"toggle"] && ![value isEqualToString:@"on"] && ![value isEqualToString:@"off"]) {
             IGTToast(@"Use on, off or toggle"); return YES;
@@ -125,7 +125,7 @@ static void IGTCollectSwitches(NSArray<NSDictionary *> *sections, int depth, NSM
             NSString *key = item[@"key"];
             if (key && [item[@"default"] isKindOfClass:NSNumber.class] && !item[@"choices"] && ![seen containsObject:key]) {
                 [seen addObject:key];
-                NSString *link = [NSString stringWithFormat:@"instagram://igg/set/%@/toggle", key];
+                NSString *link = [NSString stringWithFormat:@"instagram://grx/set/%@/toggle", key];
                 [rows addObject:IGTCopyRow(item[@"title"] ?: key, link, link)];
             }
             if (item[@"page"] && depth < 2) IGTCollectSwitches(((IGTPageBlock)item[@"page"])(), depth + 1, seen, rows);
@@ -133,7 +133,7 @@ static void IGTCollectSwitches(NSArray<NSDictionary *> *sections, int depth, NSM
 }
 
 static NSArray<NSDictionary *> *IGTSettingLinksPage(void) {
-    static BOOL busy; // the IGG page links back here through Shortcuts & Links
+    static BOOL busy; // the GRx page links back here through Shortcuts & Links
     if (busy) return @[];
     busy = YES;
     NSMutableArray *sections = [NSMutableArray array];
@@ -148,12 +148,12 @@ static NSArray<NSDictionary *> *IGTSettingLinksPage(void) {
 }
 
 NSArray<NSDictionary *> *IGTShortcutsPage(void) {
-    NSMutableArray *pages = [NSMutableArray arrayWithObject:IGTCopyRow(@"IGG Settings", nil, @"instagram://igg")];
+    NSMutableArray *pages = [NSMutableArray arrayWithObject:IGTCopyRow(@"GRx Settings", nil, @"instagram://grx")];
     for (int i = 0; i < kPageCount; i++)
-        [pages addObject:IGTCopyRow(@(kPages[i].title), nil, [NSString stringWithFormat:@"instagram://igg/%s", kPages[i].slug])];
+        [pages addObject:IGTCopyRow(@(kPages[i].title), nil, [NSString stringWithFormat:@"instagram://grx/%s", kPages[i].slug])];
     return @[
         @{ @"footer": @"Tap a link to copy it. In Shortcuts, use the Open URLs action with it.", @"items": @[
-            @{ @"title": @"Turn a Setting On or Off", @"subtitle": @"instagram://igg/set/<setting>/on, off or toggle", @"icon": @"switch.2",
+            @{ @"title": @"Turn a Setting On or Off", @"subtitle": @"instagram://grx/set/<setting>/on, off or toggle", @"icon": @"switch.2",
                @"page": [^{ return IGTSettingLinksPage(); } copy] },
         ] },
         @{ @"title": @"Open a Page", @"items": pages },

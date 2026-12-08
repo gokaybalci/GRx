@@ -1,5 +1,5 @@
 // Hide tab bar buttons by their accessibility identifier (verified in 457.0.0),
-// and long-press the Home tab to open IGG settings.
+// and long-press the Home tab to open GRx settings.
 #import "IGT.h"
 
 @interface IGTabBar : UIView @end
