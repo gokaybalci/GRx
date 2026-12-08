@@ -290,14 +290,19 @@ static char kHeaderTapKey;
     credit.font = [UIFont systemFontOfSize:14];
     credit.textAlignment = NSTextAlignmentCenter;
     credit.frame = CGRectMake(0, 0, 200, 20);
-    CGFloat mid = self.view.bounds.size.width / 2;
-    pill.center = CGPointMake(mid, pill.center.y);
-    name.center = CGPointMake(mid, 98);
-    credit.center = CGPointMake(mid, 126);
-    for (UIView *v in @[pill, name, credit]) {
-        v.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
+    // The table sets the header's width later, so center with constraints, not frames.
+    NSArray<NSNumber *> *centerY = @[@46, @98, @126];
+    [@[pill, name, credit] enumerateObjectsUsingBlock:^(UIView *v, NSUInteger i, BOOL *stop) {
+        CGSize size = v.bounds.size;
+        v.translatesAutoresizingMaskIntoConstraints = NO;
         [header addSubview:v];
-    }
+        [NSLayoutConstraint activateConstraints:@[
+            [v.centerXAnchor constraintEqualToAnchor:header.centerXAnchor],
+            [v.centerYAnchor constraintEqualToAnchor:header.topAnchor constant:centerY[i].doubleValue],
+            [v.widthAnchor constraintEqualToConstant:size.width],
+            [v.heightAnchor constraintEqualToConstant:size.height],
+        ]];
+    }];
     IGTBlockTarget *target = [IGTBlockTarget new];
     __weak UILabel *weakCredit = credit;
     target.block = ^(id g) {
