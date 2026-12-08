@@ -220,17 +220,28 @@ static CGPoint IGTLayoutActionButton(UIView *header, CGPoint anchor) {
     return CGPointMake(button.frame.origin.x, anchor.y);
 }
 
-// The label showing the profile's full name (right of the avatar), or nil.
-static UILabel *IGTFullNameLabel(UIViewController *profile) {
+// The view showing the profile's full name (right of the avatar), or nil.
+static UIView *IGTFullNameLabel(UIViewController *profile) {
     id user = [profile respondsToSelector:@selector(user)] ? [profile performSelector:@selector(user)] : nil;
-    NSString *name = IGTUserText(user, @"fullName");
+    // Compared trimmed and in one Unicode form: "ö" can arrive as one character or as "o" plus a combining mark.
+    NSString *(^clean)(NSString *) = ^(NSString *t) {
+        return [t.precomposedStringWithCanonicalMapping stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    };
+    NSString *name = clean(IGTUserText(user, @"fullName"));
     if (!name.length || !profile.isViewLoaded) return nil;
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:profile.view];
     while (queue.count) {
         UIView *v = queue.firstObject;
         [queue removeObjectAtIndex:0];
         if (v.hidden) continue;
-        if ([v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqualToString:name] && v.tag != kFollowLabelTag) return (UILabel *)v;
+        if (v.tag == kFollowLabelTag) continue;
+        // A UILabel, or one of Instagram's own text views (a leaf that draws its text itself).
+        NSString *text = [v isKindOfClass:UILabel.class] ? ((UILabel *)v).text : nil;
+        if (!text && !v.subviews.count) {
+            id attributed = [v respondsToSelector:@selector(attributedText)] ? [(id)v attributedText] : nil;
+            text = [attributed isKindOfClass:NSAttributedString.class] ? [attributed string] : v.accessibilityLabel;
+        }
+        if ([clean(text) isEqualToString:name]) return v;
         [queue addObjectsFromArray:v.subviews];
     }
     return nil;
@@ -239,7 +250,7 @@ static UILabel *IGTFullNameLabel(UIViewController *profile) {
 // Someone else's profile: follow label and action button on the full-name line, where there's room. Instagram's
 // header buttons leave none next to a long username. NO when there's no full-name line to use.
 static BOOL IGTLayoutNameLine(UIViewController *profile) {
-    UILabel *name = IGTFullNameLabel(profile);
+    UIView *name = IGTFullNameLabel(profile);
     UIView *line = name.superview;
     if (!line) return NO;
     CGFloat textWidth = MIN([name sizeThatFits:CGSizeMake(CGFLOAT_MAX, name.bounds.size.height)].width, name.bounds.size.width);
@@ -250,6 +261,34 @@ static BOOL IGTLayoutNameLine(UIViewController *profile) {
     if (label && !label.hidden) { label.center = CGPointMake(x + label.bounds.size.width / 2, midY); x += label.bounds.size.width + 2; }
     if (action && !action.hidden) action.center = CGPointMake(x + 18, midY);
     return YES;
+}
+
+// GRx's buttons sit in the header next to Instagram's title. A wide title (long username, a wider app font) is scaled
+// down so it ends before them instead of running underneath. The transform is reset before Instagram lays out again.
+static void IGTFitTitle(UIView *header) {
+    UIView *title = [header respondsToSelector:@selector(titleView)] ? [(id)header titleView] : nil;
+    if (!title || title.hidden || title.superview == nil) return;
+    CGFloat limit = CGFLOAT_MAX;
+    for (NSNumber *tag in @[@(kProfileButtonTag), @(kFollowLabelTag), @(kActionButtonTag)]) {
+        UIView *v = [header viewWithTag:tag.integerValue];
+        if (v && !v.hidden && v.superview == header) limit = MIN(limit, CGRectGetMinX(v.frame) - 6);
+    }
+    if (limit == CGFLOAT_MAX) return;
+    // What the title draws: its visible leaf views, leaving out full-width backgrounds.
+    CGRect content = CGRectNull;
+    NSMutableArray<UIView *> *queue = [title.subviews mutableCopy];
+    while (queue.count) {
+        UIView *v = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        if (v.hidden || v.alpha < 0.05) continue;
+        if (v.subviews.count && ![v isKindOfClass:UILabel.class]) { [queue addObjectsFromArray:v.subviews]; continue; }
+        CGRect f = [v convertRect:v.bounds toView:header];
+        if (f.size.width > 0 && f.size.width < title.bounds.size.width - 1) content = CGRectUnion(content, f);
+    }
+    if (CGRectIsNull(content) || CGRectGetMaxX(content) <= limit || content.size.width < 1) return;
+    CGFloat s = MAX(0.6, (limit - content.origin.x) / content.size.width);
+    CGFloat cx = CGRectGetMidX(title.frame);
+    title.transform = CGAffineTransformMake(s, 0, 0, s, (content.origin.x - cx) * (1 - s), 0); // keeps the left edge in place
 }
 
 // Your own profile (root of the Profile tab): settings pill, and remember your account id for the tracker.
@@ -288,8 +327,11 @@ static void IGTLayoutProfilePill(UIView *header) {
 %group ProfilePill
 %hook IGProfileNavigationHeaderView
 - (void)layoutSubviews {
+    UIView *title = [self respondsToSelector:@selector(titleView)] ? [(id)self titleView] : nil;
+    title.transform = CGAffineTransformIdentity; // Instagram lays the title out unscaled; IGTFitTitle scales it again
     %orig;
     IGTLayoutProfilePill((UIView *)self);
+    IGTFitTitle((UIView *)self);
 }
 %end
 %end

@@ -224,6 +224,7 @@ static NSArray<NSDictionary *> *IGTChoicePage(NSDictionary *item) {
         NSMutableDictionary *row = [@{ @"title": c[1], @"check": @([value isEqualToString:IGTString(key)]),
             @"action": [^(UINavigationController *nav) { IGTSet(key, value); [nav popViewControllerAnimated:YES]; } copy] } mutableCopy];
         if ([key isEqualToString:@"appIcon"]) row[@"image"] = IGTAppIconImage(value) ?: [UIImage new];
+        if ([key isEqualToString:@"fontSize"]) row[@"font"] = [UIFont systemFontOfSize:17 * value.doubleValue]; // each size drawn at that size
         if ([key isEqualToString:@"appFont"] && value.length) {
             UIFontDescriptor *d = [UIFontDescriptor fontDescriptorWithFontAttributes:@{ UIFontDescriptorFamilyAttribute: value }];
             row[@"font"] = [UIFont fontWithDescriptor:d size:17];
