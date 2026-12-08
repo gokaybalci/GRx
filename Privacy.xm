@@ -2,9 +2,6 @@
 #import "IGT.h"
 #import <objc/message.h>
 
-@interface IGStoryItemSeenStateHandler : NSObject
-- (BOOL)markItemAsSeen;
-@end
 @interface IGStoryViewerViewController : UIViewController @end
 @interface IGStoryViewerItemSeenReporter : NSObject
 - (void)reportSeenItem:(id)item sectionController:(id)sectionController;
@@ -22,8 +19,6 @@
 @optional
 - (id)userSession;
 - (id)storySeenStateStore;
-- (id)focusedSectionContext;
-- (id)itemSeenStateHandler;
 - (id)reelToLatestSeenMediaDateMap;
 - (void)setLatestSeenMediaDateFromLocalView:(id)date forReelPK:(id)pk;
 - (id)threadInfoProvider;
@@ -72,39 +67,26 @@ static NSString *IGTText(id v) {
 
 #pragma mark - Stories
 
-// The story most recently kept unseen; the eye button, a like or a reply marks it seen on purpose.
-static __weak id gPendingSeenHandler;
-// What Instagram's seen reporter last tried to send (Regram gates this same call); replaying it sends the seen.
+// The story seen Instagram's reporter last tried to send (Regram and Sparkle gate this same call).
+// The eye button, a like or a reply replays it to mark the story seen on purpose.
 static __weak IGStoryViewerItemSeenReporter *gPendingReporter;
 static __weak id gPendingReportItem, gPendingReportSection;
 static __weak UIViewController *gStoryViewer;
 static BOOL gBypassSeenBlock;
 
 void IGTMarkCurrentStorySeen(BOOL quiet) {
-    // 458's section controller runs the seen handler from Swift, past its hook; the reporter is still called through ObjC.
     IGStoryViewerItemSeenReporter *reporter = gPendingReporter;
     id item = gPendingReportItem;
-    if (reporter && item) {
-        gBypassSeenBlock = YES;
-        [reporter reportSeenItem:item sectionController:gPendingReportSection];
-        gBypassSeenBlock = NO;
-        gPendingReporter = nil;
-        IGTLog(@"mark seen: reported");
-        if (!quiet) IGTToast(@"Marked seen");
-        return;
-    }
-    // The story on screen first: the last held-back handler can be gone (weak) or belong to an earlier story.
-    id handler = IGTGet(IGTGet(gStoryViewer, @selector(focusedSectionContext)), @selector(itemSeenStateHandler)) ?: gPendingSeenHandler;
-    if (!handler) {
-        IGTLog(@"mark seen: no handler (viewer %@, pending %@)", gStoryViewer ? @"yes" : @"no", gPendingSeenHandler ? @"yes" : @"no");
+    if (!reporter || !item) {
+        IGTLog(@"mark seen: nothing held back");
         if (!quiet) IGTToast(@"Nothing to mark seen");
         return;
     }
     gBypassSeenBlock = YES;
-    BOOL sent = [handler markItemAsSeen];
-    IGTLog(@"mark seen: %@", sent ? @"sent" : @"Instagram had nothing to send");
+    [reporter reportSeenItem:item sectionController:gPendingReportSection];
     gBypassSeenBlock = NO;
-    gPendingSeenHandler = nil;
+    gPendingReporter = nil;
+    IGTLog(@"mark seen: reported");
     if (!quiet) IGTToast(@"Marked seen");
 }
 
@@ -140,16 +122,6 @@ static BOOL IGTHoldStorySeen(id media) {
 }
 
 %group StorySeen
-%hook IGStoryItemSeenStateHandler
-- (BOOL)markItemAsSeen {
-    if (!IGTHoldStorySeen(IGTCurrentStoryMedia())) return %orig;
-    gPendingSeenHandler = self;
-    return NO;
-}
-%end
-%end
-
-%group StoryReporter
 %hook IGStoryViewerItemSeenReporter
 - (void)reportSeenItem:(id)item sectionController:(id)sectionController {
     id media = [item isKindOfClass:objc_getClass("IGMedia")] ? item : IGTGet(item, @selector(media));
@@ -325,12 +297,9 @@ static NSString *IGTCleanLink(NSString *text) {
 
 %ctor {
     if (IGTIsExtension()) return;
-    Class seen = objc_getClass("_TtC27IGStoryItemSeenStateHandler27IGStoryItemSeenStateHandler");
-    if (IGTCanHook(seen, @selector(markItemAsSeen), @"story seen"))
-        %init(StorySeen, IGStoryItemSeenStateHandler = seen);
     Class reporter = objc_getClass("_TtC29IGStoryViewerItemSeenReporter29IGStoryViewerItemSeenReporter") ?: objc_getClass("IGStoryViewerItemSeenReporter");
-    if (IGTCanHook(reporter, @selector(reportSeenItem:sectionController:), @"story seen reporter"))
-        %init(StoryReporter, IGStoryViewerItemSeenReporter = reporter);
+    if (IGTCanHook(reporter, @selector(reportSeenItem:sectionController:), @"story seen"))
+        %init(StorySeen, IGStoryViewerItemSeenReporter = reporter);
     if (IGTCanHook(objc_getClass("IGStoryViewerViewController"), @selector(viewDidAppear:), @"story seen owner"))
         %init(StoryViewer);
     Class reply = objc_getClass("_TtC31IGStoryViewerMessageSendService31IGStoryViewerMessageSendService");
