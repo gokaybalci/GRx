@@ -218,9 +218,52 @@ NSString *IGTLongestText(UIView *root) {
     return best;
 }
 
-// GRx's mark: an outline capsule pill with a divider, drawn as a template image so it takes the
-// surrounding tint like Instagram's own like/repost icons.
+// GRx's mark: a two-tone capsule pill (one half solid) with a shine, drawn as a template image so it
+// takes the surrounding tint like Instagram's own like/repost icons.
 UIImage *IGTPillImage(void) {
+    static UIImage *image;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat];
+        f.scale = 8; // stays sharp when drawn big (the settings header)
+        UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(28, 28) format:f];
+        image = [[r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            CGContextRef c = ctx.CGContext;
+            CGContextTranslateCTM(c, 14, 14);
+            CGContextRotateCTM(c, -M_PI_4);
+            const CGFloat length = 24, thick = 11, line = 2, cap = length / 2 - thick / 2;
+            [UIColor.blackColor set];
+            UIBezierPath *half = [UIBezierPath bezierPath]; // left half, filled
+            [half moveToPoint:CGPointMake(0, -thick / 2)];
+            [half addLineToPoint:CGPointMake(-cap, -thick / 2)];
+            [half addArcWithCenter:CGPointMake(-cap, 0) radius:thick / 2 startAngle:-M_PI_2 endAngle:M_PI_2 clockwise:NO];
+            [half addLineToPoint:CGPointMake(0, thick / 2)];
+            [half closePath];
+            [half fill];
+            UIBezierPath *capsule = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(-length / 2, -thick / 2, length, thick)
+                                                               cornerRadius:thick / 2];
+            capsule.lineWidth = line;
+            [capsule stroke];
+            // Shine: a streak cut out of the solid half, continued as a short stroke on the outline half.
+            UIBezierPath *shine = [UIBezierPath bezierPath];
+            [shine moveToPoint:CGPointMake(-8.5, -2.3)];
+            [shine addLineToPoint:CGPointMake(-4, -2.3)];
+            shine.lineWidth = 1.5;
+            shine.lineCapStyle = kCGLineCapRound;
+            [shine strokeWithBlendMode:kCGBlendModeClear alpha:1];
+            UIBezierPath *glint = [UIBezierPath bezierPath];
+            [glint moveToPoint:CGPointMake(3.5, -2.3)];
+            [glint addLineToPoint:CGPointMake(5, -2.3)];
+            glint.lineWidth = 1.5;
+            glint.lineCapStyle = kCGLineCapRound;
+            [glint stroke];
+        }] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+    });
+    return image;
+}
+
+// GRx's first mark (outline capsule with a divider), kept for reference; IGTPillImage replaced it.
+UIImage *IGTPillOutlineImage(void) {
     static UIImage *image;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
