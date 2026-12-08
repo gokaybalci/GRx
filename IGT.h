@@ -125,3 +125,7 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// IGG page (Pages/About.mm, Links.xm): runs `go` after Face ID / passcode when Lock Settings is on.
+void IGTUnlockSettings(void (^go)(void));
+NSArray<NSDictionary *> *IGTShortcutsPage(void); // instagram://igg links
