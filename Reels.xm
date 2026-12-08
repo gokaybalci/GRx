@@ -3,7 +3,6 @@
 #import <AVFoundation/AVFoundation.h>
 #import <objc/message.h>
 
-@interface IGSundialVideoPlaybackView : UIView @end
 @interface IGSundialViewerVerticalUFI : UIView
 - (void)didTapRepostButton;
 @end
@@ -70,30 +69,6 @@ static void IGTInfoToast(NSString *text) {
     [window addSubview:label];
     [UIView animateWithDuration:0.3 delay:4 options:0 animations:^{ label.alpha = 0; }
                      completion:^(BOOL done) { [label removeFromSuperview]; }];
-}
-
-#pragma mark - Auto-advance
-
-// Scroll the reels list to the item after the cell containing `view`.
-static void IGTAdvanceReel(UIView *view) {
-    // 458: the first cell above the player can be a nested carousel/overlay cell, so prefer the feed's own pager.
-    for (UIResponder *r = view; r; r = r.nextResponder)
-        if ([r isKindOfClass:objc_getClass("IGSundialFeedViewController")]) {
-            ((void (*)(id, SEL, BOOL))objc_msgSend)(r, @selector(scrollToNextItemAnimated:), YES);
-            return;
-        }
-    UIView *v = view;
-    while (v && ![v isKindOfClass:UICollectionViewCell.class]) v = v.superview;
-    UICollectionViewCell *cell = (UICollectionViewCell *)v;
-    while (v && ![v isKindOfClass:UICollectionView.class]) v = v.superview;
-    UICollectionView *list = (UICollectionView *)v;
-    NSIndexPath *ip = cell ? [list indexPathForCell:cell] : nil;
-    if (!ip) return;
-    NSIndexPath *next = nil;
-    if (ip.item + 1 < [list numberOfItemsInSection:ip.section]) next = [NSIndexPath indexPathForItem:ip.item + 1 inSection:ip.section];
-    else if (ip.section + 1 < list.numberOfSections && [list numberOfItemsInSection:ip.section + 1] > 0)
-        next = [NSIndexPath indexPathForItem:0 inSection:ip.section + 1];
-    if (next) [list scrollToItemAtIndexPath:next atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:YES];
 }
 
 #pragma mark - Limits and usage
@@ -452,13 +427,10 @@ static NSString *IGTRepostSummary(id media) {
 #pragma mark - Auto-advance and speed
 
 %group AutoAdvance
-%hook IGSundialVideoPlaybackView
-- (void)videoPlayerDidLoop:(id)player {
-    %orig;
-    UIView *view = (UIView *)self;
-    if (!IGTFlag(@"reelsAutoAdvance") || !view.window) return;
-    __weak UIView *weakSelf = view;
-    dispatch_async(dispatch_get_main_queue(), ^{ if (weakSelf) IGTAdvanceReel(weakSelf); });
+%hook IGSundialAutoScroll
+// Like Regram: switch on Instagram's own (server-gated) reels auto-scroll, which moves on when a reel ends.
+- (BOOL)isEnabled {
+    return IGTFlag(@"reelsAutoAdvance") || %orig;
 }
 %end
 %end
@@ -477,9 +449,9 @@ static NSString *IGTRepostSummary(id media) {
 
 %ctor {
     if (IGTIsExtension()) return;
-    Class playback = objc_getClass("_TtC30IGSundialCommonUIVideoPlayback26IGSundialVideoPlaybackView");
-    if (IGTCanHook(playback, @selector(videoPlayerDidLoop:), @"reels auto-advance"))
-        %init(AutoAdvance, IGSundialVideoPlaybackView = playback);
+    Class autoScroll = objc_getClass("_TtC19IGSundialAutoScroll19IGSundialAutoScroll");
+    if (IGTCanHook(autoScroll, @selector(isEnabled), @"reels auto-advance"))
+        %init(AutoAdvance, IGSundialAutoScroll = autoScroll);
 
     Class reelUFI = objc_getClass("_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI");
     if (IGTCanHook(reelUFI, @selector(configureWithMedia:interactionCountVisibilityHelper:), @"reel buttons")
