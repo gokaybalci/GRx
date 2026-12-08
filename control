@@ -1,6 +1,6 @@
 Package: com.gokaybalci.grx
 Name: GRx
-Version: 0.9.15
+Version: 0.9.16
 Architecture: iphoneos-arm
 Description: Instagram tweak for sideloading: downloads, privacy, confirmations, appearance.
 Maintainer: gokaybalci
