@@ -75,6 +75,12 @@ static void IGTInfoToast(NSString *text) {
 
 // Scroll the reels list to the item after the cell containing `view`.
 static void IGTAdvanceReel(UIView *view) {
+    // 458: the first cell above the player can be a nested carousel/overlay cell, so prefer the feed's own pager.
+    for (UIResponder *r = view; r; r = r.nextResponder)
+        if ([r isKindOfClass:objc_getClass("IGSundialFeedViewController")]) {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(r, @selector(scrollToNextItemAnimated:), YES);
+            return;
+        }
     UIView *v = view;
     while (v && ![v isKindOfClass:UICollectionViewCell.class]) v = v.superview;
     UICollectionViewCell *cell = (UICollectionViewCell *)v;
