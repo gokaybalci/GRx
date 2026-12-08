@@ -79,7 +79,7 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 | Copy comments | `_TtC14IGCommentCells13IGCommentCell` (base of all comment cells) | `layoutSubviews` |
 | Settings pill on your profile | `_TtC24IGProfileNavigationSwift29IGProfileNavigationHeaderView` | `layoutSubviews` |
 | Profile photo zoom | `IGProfileAvatarView` (ivar `_profilePic`) | `layoutSubviews` |
-| Chat call buttons | `IGDirectThreadCallButtonsCoordinator` | `hasVideoCallButton`, `hasAudioCallButton` |
+| Chat call buttons | `IGDirectThreadCallButtonsComponent` | `createCallingButtons` |
 | Blend button | `IGDirectThreadBlendButtonController` | `blendBarButtonItem` |
 | Open links in Safari | `IGBrowserController` | `presentBrowserWithBrowserSession:viewController:presentingPanGesture:forceFreshLoad:` (session `urlRequest`) |
 | Autoplay | `IGFeedMediaPlaybackEligibility` | `isMediaEligibleForPlayback:mediaMap:withSubItem:` |
