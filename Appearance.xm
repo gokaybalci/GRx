@@ -1,10 +1,13 @@
-// App font and pure black. Both are read once at launch: UIKit caches fonts and colors in views,
-// so a change needs an Instagram restart anyway.
+// App font, pure black and keyboard. The font is read once at launch: UIKit caches fonts in views, so a change
+// needs an Instagram restart. Pure black and keyboard follow the setting live (themes and Day & Night switch them).
 #import "IGT.h"
 
 static NSString *gFontFamily;
 static NSCache<NSString *, UIFont *> *gFontCache;
-static __thread BOOL gBuildingFont; // our own fontWithDescriptor: call must not be converted again
+static __thread BOOL gBuildingFont;
+static BOOL gTrueBlack;
+static UIKeyboardAppearance gKeyboard; // 0 = Instagram's own
+BOOL gIGTKeyboardHooked; // our own fontWithDescriptor: call must not be converted again
 
 // Text families Instagram draws with: the system font (".SF…") and its bundled ones.
 static BOOL IGTIsTextFamily(NSString *family) {
@@ -71,10 +74,11 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
 %group TrueBlack
 %hook UIView
 - (void)setBackgroundColor:(UIColor *)color {
-    if (color && IGTIsDarkModeGray(color)) {
+    // Grays set while it's off stay gray until they're set again (or Instagram restarts).
+    if (gTrueBlack && color && IGTIsDarkModeGray(color)) {
         UIColor *original = color;
         color = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
-            return tc.userInterfaceStyle == UIUserInterfaceStyleDark ? UIColor.blackColor
+            return tc.userInterfaceStyle == UIUserInterfaceStyleDark && gTrueBlack ? UIColor.blackColor
                                                                      : [original resolvedColorWithTraitCollection:tc];
         }];
     }
@@ -82,6 +86,21 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
 }
 %end
 %end
+
+%group Keyboard
+%hook UITextField
+- (UIKeyboardAppearance)keyboardAppearance { return gKeyboard != UIKeyboardAppearanceDefault ? gKeyboard : %orig; }
+%end
+%hook UITextView
+- (UIKeyboardAppearance)keyboardAppearance { return gKeyboard != UIKeyboardAppearanceDefault ? gKeyboard : %orig; }
+%end
+%end
+
+static void IGTReadLiveSettings(void) {
+    gTrueBlack = IGTFlag(@"trueBlack");
+    NSString *k = IGTString(@"keyboard");
+    gKeyboard = [k isEqualToString:@"dark"] ? UIKeyboardAppearanceDark : [k isEqualToString:@"light"] ? UIKeyboardAppearanceLight : UIKeyboardAppearanceDefault;
+}
 
 %ctor {
     if (IGTIsExtension()) return;
@@ -97,6 +116,14 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
             ok = IGTCanHook(meta, NSSelectorFromString(sel), @"app font") && ok;
         if (ok) %init(Font);
     }
-    if (IGTFlag(@"trueBlack") && IGTCanHook(UIView.class, @selector(setBackgroundColor:), @"pure black"))
-        %init(TrueBlack);
+    IGTReadLiveSettings();
+    [NSNotificationCenter.defaultCenter addObserverForName:IGTSettingsChangedNotification object:nil queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *n) { IGTReadLiveSettings(); }];
+    // Always on (cheap while off) so a theme switching to pure black works without a restart for new views.
+    if (IGTCanHook(UIView.class, @selector(setBackgroundColor:), @"pure black")) %init(TrueBlack);
+    if (IGTCanHook(UITextField.class, @selector(keyboardAppearance), @"keyboard")
+        && IGTCanHook(UITextView.class, @selector(keyboardAppearance), @"keyboard")) {
+        %init(Keyboard);
+        gIGTKeyboardHooked = YES;
+    }
 }

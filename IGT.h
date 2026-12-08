@@ -91,8 +91,7 @@ id IGTSafeValue(id obj, NSString *key); // KVC that returns nil instead of throw
 // Stories (Privacy.xm): mark the story most recently kept unseen as seen.
 void IGTMarkCurrentStorySeen(BOOL quiet);
 
-// Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items);
-// asks "Best quality" or "Smaller file" first when a video has more than one quality.
+// Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items), as the Downloads page says.
 void IGTDownloadMedia(id media);
 
 // Google Fonts (Fonts.mm): register downloaded families (call before reading appFont), and the browser screen.
@@ -104,7 +103,6 @@ typedef struct { const char *name; void *replacement; } IGTRebinding;
 void IGTRebindSymbols(const IGTRebinding *rebindings, int count);
 
 // Unfollower tracker (Follows.xm)
-void IGTShowFollowReport(UINavigationController *nav);
 void IGTResetFollowData(void);
 void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check now"
 
@@ -126,6 +124,43 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
 
+// Reels (Feed.xm): the IGMedia of the reel whose cell contains `view` (any view inside the reel cell).
+id IGTReelMedia(UIView *view);
+// Ads (Pages/Ads.mm): YES when Hide All Ads is on or this place's own ad switch is.
+BOOL IGTHideAds(NSString *key);
+// Privacy lists (Privacy.xm): chosen entries as id → name (nil name removes), and recently seen [id, name] pairs, newest first.
+NSDictionary<NSString *, NSString *> *IGTPrivacyList(NSString *key);
+void IGTPrivacyListSet(NSString *key, NSString *id_, NSString *name);
+NSArray<NSArray<NSString *> *> *IGTPrivacyRecent(NSString *key);
+// Filters (Filters.xm): a newline-separated list setting (hidden words, hidden accounts), trimmed, empties dropped.
+NSArray<NSString *> *IGTFilterList(NSString *key);
+// Messages (Chats.xm): the unsent messages log page.
+void IGTOpenUnsentLog(UINavigationController *nav);
+// Downloads page (Downloader.mm, Follows.xm): the audio page's track via the share sheet; the logged-in IGUserSession.
+void IGTDownloadAudio(NSURL *url, NSString *title);
+id IGTFindUserSession(void);
+// Profiles (Follows.xm): whether `pk` was in your followers at GRx's last follower check; nil if never checked.
+NSNumber *IGTTrackedFollower(NSString *pk);
+// Profile Analyzer (Follows.xm data, Pages/ProfileAnalyzer.mm screen)
+NSDictionary *IGTFollowList(NSString *name); // @"Followers"/@"Following": snapshot {pk: username}, pics {pk: url}, date, changes
+NSInteger IGTFollowScanCount(void);
+BOOL IGTFollowScanRunning(void);
+id IGTCurrentUser(void); // your IGUser, or nil
+extern NSString *const IGTFollowScanChangedNotification; // a scan started or ended
+NSDictionary *IGTProfileAnalyzerRow(NSDictionary *menuRow); // main-menu row that opens the dashboard
+UIViewController *IGTProfileAnalyzerViewController(void);
+// Instagram's IGUserSession, from any view controller holding one (Follows.xm); nil before the UI is up.
+// Stories Archive (Archive.xm): the saved-stories screen.
+void IGTOpenStoriesArchive(UINavigationController *nav);
+// A row that is a whole custom view, drawn without a card: item @"view": IGTViewBlock (Settings.mm).
+typedef UIView *(^IGTViewBlock)(UINavigationController *nav);
+// Themes (Pages/Themes.mm): name of the theme in use, for the main menu.
+NSString *IGTCurrentThemeName(void);
+// Files (Fonts.mm): the system file picker; `types` are UTTypes, `picked` gets local copies.
+void IGTPickFiles(UIViewController *from, NSArray *types, BOOL multiple, void (^picked)(NSArray<NSURL *> *urls));
+// Imports .ttf/.otf files into GRx's font library and makes the last one the app font.
+void IGTImportFonts(UIViewController *from, void (^done)(void));
+extern BOOL gIGTKeyboardHooked; // Appearance.xm: the "keyboard" setting works on this iOS
 // GRx page (Pages/About.mm, Links.xm): runs `go` after Face ID / passcode when Lock Settings is on.
 void IGTUnlockSettings(void (^go)(void));
 NSArray<NSDictionary *> *IGTShortcutsPage(void); // instagram://grx links

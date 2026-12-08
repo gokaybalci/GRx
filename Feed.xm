@@ -1,6 +1,7 @@
 // Feed clutter, ads, Meta AI, autoplay and downloads (feed posts and reels).
 #import "IGT.h"
 #import <objc/message.h>
+#import <AVFoundation/AVFoundation.h>
 
 @interface IGMainFeedListAdapterDataSource : NSObject @end
 @interface IGSundialFeedAdHandler : NSObject @end
@@ -9,6 +10,10 @@
 @interface IGFeedMediaPlaybackEligibility : NSObject @end
 @interface IGFeedItemMediaCell : UICollectionViewCell @end
 @interface IGSundialViewerVerticalUFI : UIView @end
+@interface IGHomeFeedHeaderViewController : UIViewController @end
+@interface IGUFIButtonBarView : UIView @end
+@interface IGUFIInteractionCountsView : UIView @end
+@interface IGVideoPlayerFullScreenHintOverlay : NSObject @end
 
 static const NSInteger kDownloadButtonTag = 0x16C0;
 static char kReelMediaKey, kReelGestureKey;
@@ -28,8 +33,10 @@ static BOOL IGTIsSponsored(id o) {
 // shortcut: suggested users and Threads units are matched by class name; confirm the names with
 // "Log screen changes" on (it lists each feed object type once) and tighten these rules.
 static BOOL IGTHideFeedObject(id o) {
-    if (IGTFlag(@"hideSponsoredFeed") && IGTIsSponsored(o)) return YES;
-    if (IGTFlag(@"hideSuggestedUsers") && IGTNameHas(o, @"SuggestedUser")) return YES;
+    if (IGTHideAds(@"hideSponsoredFeed") && IGTIsSponsored(o)) return YES;
+    if (IGTFlag(@"hideSuggestedUsers") && (IGTNameHas(o, @"SuggestedUser") || IGTNameHas(o, @"AYMF"))) return YES;
+    if (IGTFlag(@"hideFeedYourAlgo") && IGTNameHas(o, @"YourAlgo")) return YES;
+    if (IGTFlag(@"hideSurveys") && IGTNameHas(o, @"Survey")) return YES;
     if (IGTFlag(@"hideThreadsPosts") && (IGTNameHas(o, @"Threads") || [NSStringFromClass([o class]) hasPrefix:@"BCN"])) return YES;
     return NO;
 }
@@ -58,7 +65,7 @@ static BOOL IGTHideFeedObject(id o) {
 %hook IGExploreListKitDataSource
 - (NSArray *)objectsForListAdapter:(id)adapter {
     NSArray *objects = %orig;
-    if (!IGTFlag(@"hideExploreAds") || ![objects isKindOfClass:NSArray.class]) return objects;
+    if (!IGTHideAds(@"hideExploreAds") || ![objects isKindOfClass:NSArray.class]) return objects;
     return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) {
         return !IGTIsSponsored(o);
     }]];
@@ -69,7 +76,7 @@ static BOOL IGTHideFeedObject(id o) {
 %group ReelsAds
 %hook IGSundialFeedAdHandler
 - (BOOL)_isAdsFree {
-    if (IGTFlag(@"hideReelsAds")) return YES; // Instagram's own ad-free path
+    if (IGTHideAds(@"hideReelsAds")) return YES; // Instagram's own ad-free path
     return %orig;
 }
 %end
@@ -92,20 +99,143 @@ static BOOL IGTHideFeedObject(id o) {
 %end
 %end
 
+#pragma mark - Action button
+
+// The post's UFI cell (like/comment/repost bar) lives in the same list section as its media cell.
+static UIView *IGTUFICellFor(UIView *mediaCell) {
+    UIView *v = mediaCell.superview;
+    while (v && ![v isKindOfClass:UICollectionView.class]) v = v.superview;
+    UICollectionView *cv = (UICollectionView *)v;
+    NSIndexPath *ip = [cv indexPathForCell:(UICollectionViewCell *)mediaCell];
+    if (!ip) return nil;
+    for (UICollectionViewCell *c in cv.visibleCells)
+        if ([NSStringFromClass(c.class) isEqualToString:@"IGFeedItemUFICell"] && [cv indexPathForCell:c].section == ip.section) return c;
+    return nil;
+}
+
+static void IGTRepostPost(UIView *mediaCell) {
+    UIView *ufi = IGTUFICellFor(mediaCell);
+    SEL tap = @selector(UFIButtonBarDidTapOnRepost:);
+    if (![ufi respondsToSelector:tap]) { IGTToast(@"Scroll down to the post's buttons, then try again"); return; }
+    ((void (*)(id, SEL, id))objc_msgSend)(ufi, tap, IGTIvar(ufi, "_ufiButtonBarView")); // goes through the repost confirmation
+}
+
+static void IGTPlayVideo(NSURL *url) {
+    // AVKit is already loaded by Instagram; looked up by name so GRx doesn't link it.
+    UIViewController *viewer = [NSClassFromString(@"AVPlayerViewController") new];
+    if (!viewer) return;
+    AVPlayer *player = [AVPlayer playerWithURL:url];
+    [viewer setValue:player forKey:@"player"];
+    [IGTTopViewController() presentViewController:viewer animated:YES completion:^{ [player play]; }];
+}
+
+// Full screen view of the carousel item on screen (the UFI's page dots say which one).
+static void IGTExpandPost(UIView *mediaCell) {
+    id<IGTMediaLike> media = IGTIvar(mediaCell, "_post");
+    NSArray *items = [media respondsToSelector:@selector(items)] && [media.items isKindOfClass:NSArray.class] && [media.items count] ? media.items : nil;
+    id<IGTMediaLike> item = media;
+    if (items) {
+        UIView *ufi = IGTUFICellFor(mediaCell);
+        NSInteger page = [ufi respondsToSelector:@selector(pageControlCurrentPage)]
+            ? ((NSInteger (*)(id, SEL))objc_msgSend)(ufi, @selector(pageControlCurrentPage)) : 0;
+        item = items[MAX(0, MIN(page, (NSInteger)items.count - 1))];
+    }
+    id video = [item respondsToSelector:@selector(video)] ? item.video : nil;
+    id url = [video respondsToSelector:@selector(videoURLForCurrentNetworkConditions)] ? [video videoURLForCurrentNetworkConditions] : nil;
+    if ([url isKindOfClass:NSString.class]) url = [NSURL URLWithString:url];
+    if ([url isKindOfClass:NSURL.class]) { IGTPlayVideo(url); return; }
+    UIImage *shown = [mediaCell respondsToSelector:@selector(mediaCellCurrentlyDisplayedImage)]
+        ? ((id (*)(id, SEL))objc_msgSend)(mediaCell, @selector(mediaCellCurrentlyDisplayedImage)) : nil;
+    id photo = [item respondsToSelector:@selector(photo)] ? item.photo : nil;
+    id photoURL = [photo respondsToSelector:@selector(imageURLForWidth:)] ? [photo imageURLForWidth:10000] : nil;
+    if ([photoURL isKindOfClass:NSString.class]) photoURL = [NSURL URLWithString:photoURL];
+    if (![photoURL isKindOfClass:NSURL.class]) { if ([shown isKindOfClass:UIImage.class]) IGTShowImage(shown); return; }
+    [[NSURLSession.sharedSession dataTaskWithURL:photoURL completionHandler:^(NSData *data, NSURLResponse *r, NSError *e) {
+        UIImage *full = data ? [UIImage imageWithData:data] : nil;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (full) IGTShowImage(full);
+            else if ([shown isKindOfClass:UIImage.class]) IGTShowImage(shown);
+            else IGTToast(@"Couldn't load the photo");
+        });
+    }] resume];
+}
+
+static NSString *IGTCaptionText(id media) {
+    id caption = IGTSafeValue(media, @"computedCaption") ?: IGTSafeValue(media, @"caption");
+    id text = [caption isKindOfClass:NSString.class] ? caption : IGTSafeValue(caption, @"text");
+    return [text isKindOfClass:NSString.class] ? text : nil;
+}
+
+static void IGTCopyCaption(UIView *mediaCell) {
+    NSString *text = IGTCaptionText(IGTIvar(mediaCell, "_post"));
+    if (!text.length) { IGTToast(@"This post has no caption"); return; }
+    UIPasteboard.generalPasteboard.string = text;
+    IGTToast(@"Caption copied");
+}
+
+static void IGTRunPostAction(NSString *action, UIView *cell) {
+    if (!cell) return;
+    if ([action isEqualToString:@"download"]) IGTDownloadMedia(IGTIvar(cell, "_post"));
+    else if ([action isEqualToString:@"repost"]) IGTRepostPost(cell);
+    else if ([action isEqualToString:@"expand"]) IGTExpandPost(cell);
+    else if ([action isEqualToString:@"caption"]) IGTCopyCaption(cell);
+}
+
+static NSArray<UIMenuElement *> *IGTPostMenuItems(UIView *cell) {
+    NSArray *rows = @[@[@"actionMenuDownload", @"download", @"Download", @"arrow.down.circle"],
+                      @[@"actionMenuRepost", @"repost", @"Repost", @"arrow.2.squarepath"],
+                      @[@"actionMenuExpand", @"expand", @"Expand", @"arrow.up.left.and.arrow.down.right"],
+                      @[@"actionMenuCaption", @"caption", @"Copy Caption", @"doc.on.doc"]];
+    NSMutableArray *actions = [NSMutableArray array];
+    __weak UIView *weakCell = cell;
+    for (NSArray *r in rows) {
+        if (!IGTFlag(r[0])) continue;
+        [actions addObject:[UIAction actionWithTitle:r[2] image:[UIImage systemImageNamed:r[3]] identifier:nil
+                                             handler:^(UIAction *a) { IGTRunPostAction(r[1], weakCell); }]];
+    }
+    NSDate *date = IGTSafeValue(IGTIvar(cell, "_post"), @"takenAtDate");
+    if (IGTFlag(@"actionMenuDate") && [date isKindOfClass:NSDate.class]) {
+        NSString *when = [NSDateFormatter localizedStringFromDate:date dateStyle:NSDateFormatterLongStyle timeStyle:NSDateFormatterShortStyle];
+        UIAction *dateRow = [UIAction actionWithTitle:when image:[UIImage systemImageNamed:@"calendar"] identifier:nil handler:^(UIAction *a) {}];
+        dateRow.attributes = UIMenuElementAttributesDisabled;
+        [actions insertObject:dateRow atIndex:0];
+    }
+    return actions;
+}
+
+static char kHoldExpandKey;
+
 %group FeedDownload
 %hook IGFeedItemMediaCell
 - (void)layoutSubviews {
     %orig;
+    UIView *cell = (UIView *)self;
+    if (IGTFlag(@"holdToExpand") && !objc_getAssociatedObject(cell, &kHoldExpandKey)) {
+        __weak UIView *weakCell = cell;
+        IGTBlockTarget *target = [IGTBlockTarget new];
+        target.block = ^(UILongPressGestureRecognizer *g) {
+            if (g.state == UIGestureRecognizerStateBegan && IGTFlag(@"holdToExpand")) IGTExpandPost(weakCell);
+        };
+        UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
+        [cell addGestureRecognizer:press];
+        objc_setAssociatedObject(cell, &kHoldExpandKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     UIButton *button = (UIButton *)[self.contentView viewWithTag:kDownloadButtonTag];
     if (!IGTFlag(@"downloadButton")) { button.hidden = YES; return; }
     if (!button) {
-        __weak UIView *weakCell = self;
-        button = IGTPillButton(@"Download", ^{
-            if (weakCell) IGTDownloadMedia(IGTIvar(weakCell, "_post"));
+        __weak UIView *weakCell = cell;
+        button = IGTPillButton(@"Post actions", ^{
+            NSString *tap = IGTString(@"actionButtonTap");
+            if (![tap isEqualToString:@"menu"]) IGTRunPostAction(tap, weakCell);
         });
         button.tag = kDownloadButtonTag;
+        // Built on each tap, so it follows the current settings and post.
+        button.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
+            done(weakCell ? IGTPostMenuItems(weakCell) : @[]);
+        }]]];
         [self.contentView addSubview:button];
     }
+    button.showsMenuAsPrimaryAction = [IGTString(@"actionButtonTap") isEqualToString:@"menu"];
     button.hidden = NO;
     button.frame = CGRectMake(6, 6, 36, 36); // top-left: top-right holds the carousel counter
     [self.contentView bringSubviewToFront:button];
@@ -151,7 +281,7 @@ static id IGTReelMediaFromCell(UIView *cell) {
     return media;
 }
 
-static id IGTReelMedia(UIView *ufi) {
+id IGTReelMedia(UIView *ufi) {
     UIView *root = ufi;
     while (root.superview && ![root isKindOfClass:UICollectionViewCell.class]) root = root.superview;
     id m = IGTReelMediaFromCell(root);
@@ -165,7 +295,7 @@ static id IGTReelMedia(UIView *ufi) {
 // The UFI often fades in after its last layout, so visibility is refreshed on alpha/hidden changes too.
 static void IGTUpdateReelPill(UIView *ufi) {
     UIButton *pill = objc_getAssociatedObject(ufi, &kReelGestureKey);
-    pill.hidden = !IGTFlag(@"downloadButton") || ufi.hidden || ufi.alpha < 0.05;
+    pill.hidden = !IGTFlag(@"downloadButton") || IGTFlag(@"reelActionButton") || ufi.hidden || ufi.alpha < 0.05;
 }
 
 %group ReelDownload
@@ -207,6 +337,128 @@ static void IGTUpdateReelPill(UIView *ufi) {
 %end
 %end
 
+#pragma mark - GRx button in the home feed header
+
+static const NSInteger kHeaderButtonTag = 0x16C1;
+
+// Opens GRx settings straight on one of its screens (Back leads to the GRx menu).
+static void IGTOpenSettingsOn(void (^push)(UINavigationController *nav)) {
+    IGTOpenSettings();
+    UIViewController *top = IGTTopViewController();
+    if ([top isKindOfClass:UINavigationController.class]) push((UINavigationController *)top);
+}
+
+static NSArray<UIMenuElement *> *IGTHeaderMenuItems(void) {
+    NSMutableArray *items = [NSMutableArray array];
+    if (IGTFlag(@"headerMenuAnalyzer"))
+        [items addObject:[UIAction actionWithTitle:@"Profile Analyzer" image:[UIImage systemImageNamed:@"person.crop.rectangle"]
+                                        identifier:nil handler:^(UIAction *a) {
+            IGTOpenSettingsOn(^(UINavigationController *nav) { [nav pushViewController:IGTProfileAnalyzerViewController() animated:NO]; });
+        }]];
+    if (IGTFlag(@"headerMenuDownloads"))
+        [items addObject:[UIAction actionWithTitle:@"Downloads" image:[UIImage systemImageNamed:@"arrow.down.circle"]
+                                        identifier:nil handler:^(UIAction *a) {
+            IGTOpenSettingsOn(^(UINavigationController *nav) {
+                [nav pushViewController:IGTPageViewController(@"Downloads", ^{ return IGTDownloadsPage(); }) animated:NO];
+            });
+        }]];
+    if (IGTFlag(@"headerMenuSettings"))
+        [items addObject:[UIAction actionWithTitle:@"Settings" image:IGTPillImage() identifier:nil
+                                           handler:^(UIAction *a) { IGTOpenSettings(); }]];
+    return items;
+}
+
+// Sits right of Instagram's + button and follows it through Instagram's own layout via constraints.
+static void IGTUpdateHeaderButton(UIViewController *vc) {
+    UIView *header = IGTSafeValue(vc, @"headerView");
+    UIView *create = IGTSafeValue(header, @"createButton");
+    UIButton *button = (UIButton *)[header viewWithTag:kHeaderButtonTag];
+    BOOL want = IGTFlag(@"headerButton") && ![IGTSafeValue(vc, @"isInNonHomeFeed") boolValue];
+    if (!want || !create.superview) { button.hidden = YES; return; }
+    if (!button || button.superview != create.superview) {
+        [button removeFromSuperview];
+        button = IGTPillButton(@"GRx", ^{
+            if (![IGTString(@"headerButtonTap") isEqualToString:@"menu"]) IGTOpenSettings();
+        });
+        button.tag = kHeaderButtonTag;
+        button.layer.shadowOpacity = 0;
+        button.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
+            done(IGTHeaderMenuItems());
+        }]]];
+        button.translatesAutoresizingMaskIntoConstraints = NO;
+        [create.superview addSubview:button];
+        [NSLayoutConstraint activateConstraints:@[
+            [button.leadingAnchor constraintEqualToAnchor:create.trailingAnchor constant:4],
+            [button.centerYAnchor constraintEqualToAnchor:create.centerYAnchor],
+            [button.widthAnchor constraintEqualToConstant:36],
+            [button.heightAnchor constraintEqualToConstant:36],
+        ]];
+    }
+    button.tintColor = create.tintColor ?: UIColor.labelColor;
+    button.showsMenuAsPrimaryAction = [IGTString(@"headerButtonTap") isEqualToString:@"menu"];
+    button.hidden = NO;
+    button.alpha = create.alpha;
+}
+
+%group HeaderButton
+%hook IGHomeFeedHeaderViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    IGTUpdateHeaderButton((UIViewController *)self);
+}
+- (void)updateHeaderButtonsAlpha:(CGFloat)alpha animated:(BOOL)animated {
+    %orig;
+    IGTUpdateHeaderButton((UIViewController *)self);
+}
+%end
+%end
+
+#pragma mark - Post buttons (hide, or hide the count)
+
+static char kHiddenByGRxKey;
+
+static void IGTSetHiddenByGRx(UIView *v, BOOL hide) {
+    if (![v isKindOfClass:UIView.class]) return;
+    if (hide) { v.hidden = YES; objc_setAssociatedObject(v, &kHiddenByGRxKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+    else if (objc_getAssociatedObject(v, &kHiddenByGRxKey)) { v.hidden = NO; objc_setAssociatedObject(v, &kHiddenByGRxKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC); }
+}
+
+// Each row: setting, the button-with-count view (inline counts bar), the plain button getter (older bar).
+static void IGTApplyPostButtons(UIView *bar) {
+    NSArray *rows = @[@[@"postLikeButton", @"_likesView", @"likeButton"], @[@"postCommentButton", @"_commentsView", @"commentButton"],
+                      @[@"postRepostButton", @"_repostView", @"repostButton"], @[@"postSendButton", @"_sendView", @"sendButton"],
+                      @[@"postSaveButton", @"_saveButton", @"saveButton"]];
+    for (NSArray *r in rows) {
+        NSString *state = IGTString(r[0]);
+        UIView *withCount = IGTIvar(bar, [r[1] UTF8String]);
+        UIView *v = withCount ?: IGTSafeValue(bar, r[2]);
+        IGTSetHiddenByGRx(v, [state isEqualToString:@"hide"]);
+        if (withCount) IGTSetHiddenByGRx(IGTIvar(withCount, "_countButton"), [state isEqualToString:@"count"]);
+        if ([r[0] isEqualToString:@"postLikeButton"]) IGTSetHiddenByGRx(IGTSafeValue(bar, @"likeCountView"), ![state isEqualToString:@"show"]);
+    }
+}
+
+%group PostButtons
+%hook IGUFIButtonBarView
+- (void)layoutSubviews { %orig; IGTApplyPostButtons((UIView *)self); }
+%end
+%hook IGUFIInteractionCountsView
+- (void)layoutSubviews { %orig; IGTApplyPostButtons((UIView *)self); }
+%end
+%end
+
+#pragma mark - Full screen hint over feed reels
+
+%group FullScreenHint
+%hook IGVideoPlayerFullScreenHintOverlay
+- (void)layoutOverlayViews {
+    %orig;
+    UIView *overlay = IGTSwiftObjectIvar(self, "overlayView");
+    if ([overlay isKindOfClass:UIView.class]) IGTSetHiddenByGRx(overlay, IGTFlag(@"hideFullScreenHint"));
+}
+%end
+%end
+
 %ctor {
     if (IGTIsExtension()) return;
     if (IGTCanHook(objc_getClass("IGMainFeedListAdapterDataSource"), @selector(objectsForListAdapter:), @"feed filter"))
@@ -223,6 +475,16 @@ static void IGTUpdateReelPill(UIView *ufi) {
         %init(Autoplay);
     if (IGTCanHook(objc_getClass("IGFeedItemMediaCell"), @selector(layoutSubviews), @"feed download"))
         %init(FeedDownload);
+    Class header = objc_getClass("_TtC16IGHomeFeedHeader30IGHomeFeedHeaderViewController");
+    if (IGTCanHook(header, @selector(viewDidAppear:), @"header button")
+        && IGTCanHook(header, @selector(updateHeaderButtonsAlpha:animated:), @"header button"))
+        %init(HeaderButton, IGHomeFeedHeaderViewController = header);
+    if (IGTCanHook(objc_getClass("IGUFIButtonBarView"), @selector(layoutSubviews), @"post buttons")
+        && IGTCanHook(objc_getClass("IGUFIInteractionCountsView"), @selector(layoutSubviews), @"post buttons"))
+        %init(PostButtons);
+    Class hint = objc_getClass("_TtC25IGModernFeedVideoOverlays34IGVideoPlayerFullScreenHintOverlay");
+    if (IGTCanHook(hint, @selector(layoutOverlayViews), @"full screen button"))
+        %init(FullScreenHint, IGVideoPlayerFullScreenHintOverlay = hint);
     Class reelUFI = objc_getClass("_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI");
     if (IGTCanHook(reelUFI, @selector(configureWithMedia:interactionCountVisibilityHelper:), @"reel download")
         && IGTCanHook(reelUFI, @selector(configureWithViewModel:), @"reel download")

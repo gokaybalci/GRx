@@ -22,7 +22,7 @@ static void IGTMoveItem(NSURL *from, NSURL *to) {
 
 static void IGTMoveFiles(NSURL *dir) {
     if (!dir) return;
-    for (NSString *name in @[@"IGG-AppGroups", @"IGG-Fonts", @"IGG-follows.json"])
+    for (NSString *name in @[@"IGG-AppGroups", @"IGG-Fonts", @"IGG-follows.json", @"IGG-stories"])
         IGTMoveItem([dir URLByAppendingPathComponent:name],
                     [dir URLByAppendingPathComponent:[@"GRx" stringByAppendingString:[name substringFromIndex:3]]]);
     [NSFileManager.defaultManager removeItemAtURL:[dir URLByAppendingPathComponent:@"IGG.log"] error:nil];
