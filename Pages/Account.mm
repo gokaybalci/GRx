@@ -33,6 +33,7 @@ static NSDictionary *IGTSession(void) {
 }
 
 static void IGTSaveSession(NSString *username, NSString *token) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"grx.accountLastSaved"]; // belonged to the old session
     SecItemDelete((__bridge CFDictionaryRef)IGTSessionQuery());
     gSession = nil;
     gSessionLoaded = YES;
@@ -94,10 +95,24 @@ static NSDictionary *IGTAccountPayload(void) {
     return @{ @"settings": settings, @"grx": @GRX_VERSION };
 }
 
-static void IGTUpload(BOOL quiet) {
+static void IGTReload(UINavigationController *nav) { [nav.topViewController viewWillAppear:NO]; }
+
+// When this install last saved to the account. Not a page row, so it never syncs or triggers an auto-save.
+static NSString *const kLastSaved = @"grx.accountLastSaved";
+
+static NSString *IGTLastSaved(void) {
+    NSDate *date = [NSUserDefaults.standardUserDefaults objectForKey:kLastSaved];
+    if (![date isKindOfClass:NSDate.class]) return @"Never saved from this install";
+    return [@"Last saved " stringByAppendingString:[NSDateFormatter localizedStringFromDate:date
+        dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]];
+}
+
+static void IGTUpload(BOOL quiet, UINavigationController *nav) {
     if (!IGTSession()) return;
     IGTAPI(@"PUT", @"settings", IGTAccountPayload(), ^(NSDictionary *reply, NSString *error) {
         if (error) IGTLog(@"account: save failed: %@", error);
+        else [NSUserDefaults.standardUserDefaults setObject:[NSDate date] forKey:kLastSaved];
+        if (nav) IGTReload(nav);
         if (error || !quiet) IGTToast(error ? [@"Couldn't save settings: " stringByAppendingString:error] : @"Settings saved to your account");
     });
 }
@@ -127,14 +142,12 @@ __attribute__((constructor)) static void IGTAccountInit(void) {
         if (gRestoring || !IGTFlag(@"accountAutoSync") || !IGTSession()) return;
         NSUInteger mine = ++generation;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            if (mine == generation) IGTUpload(YES);
+            if (mine == generation) IGTUpload(YES, nil);
         });
     }];
 }
 
 #pragma mark - Page
-
-static void IGTReload(UINavigationController *nav) { [nav.topViewController viewWillAppear:NO]; }
 
 // Asks for a username and password (twice for a new account), then logs in or signs up.
 static void IGTAskCredentials(UINavigationController *nav, BOOL signup) {
@@ -195,8 +208,8 @@ NSArray<NSDictionary *> *IGTAccountPage(void) {
         @{ @"title": [NSString stringWithFormat:@"Logged in as %@", user],
            @"footer": @"Saving replaces what your account had. Restoring replaces this install's GRx settings.",
            @"items": @[
-            @{ @"title": @"Save Settings to Account", @"icon": @"icloud.and.arrow.up",
-               @"action": [^(UINavigationController *nav) { IGTUpload(NO); } copy] },
+            @{ @"title": @"Save Settings to Account", @"subtitle": IGTLastSaved(), @"icon": @"icloud.and.arrow.up",
+               @"action": [^(UINavigationController *nav) { IGTUpload(NO, nav); } copy] },
             @{ @"title": @"Restore from Account", @"icon": @"icloud.and.arrow.down",
                @"action": [^(UINavigationController *nav) {
                    IGTConfirm(@"Replace this install's GRx settings with your account's?", @"Restore", ^{ IGTRestore(); });
