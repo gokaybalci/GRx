@@ -11,6 +11,7 @@
 @interface IGExploreListKitDataSource : NSObject @end
 @interface IGSearchBarSectionController : NSObject @end
 @interface IGSearchBarWithFilterButtonController : NSObject @end
+@interface IGScopedDefaults : NSObject @end
 
 static BOOL IGTClassHas(id o, NSString *part) {
     return o && [NSStringFromClass([o class]) rangeOfString:part].location != NSNotFound;
@@ -114,6 +115,19 @@ static BOOL IGTClassHas(id o, NSString *part) {
 %end
 %end
 
+#pragma mark - Chats
+
+// 458: the Swift notes tray asks sessionUserDefaults (IGUserDefaults : IGScopedDefaults) whether the
+// "Introducing the Instagram map" sheet was seen; "Not now" doesn't always save it, so it came back each visit.
+%group MapIntro
+%hook IGScopedDefaults
+- (BOOL)boolForKey:(NSString *)key {
+    if ([key isEqualToString:@"friends_map_awareness_dialog_seen_key"] && IGTFlag(@"hideMapIntro")) return YES;
+    return %orig;
+}
+%end
+%end
+
 %ctor {
     if (IGTIsExtension()) return;
     Class viewer = objc_getClass("IGStoryViewerViewController");
@@ -139,4 +153,5 @@ static BOOL IGTClassHas(id o, NSString *part) {
     if (IGTCanHook(objc_getClass("IGSearchBarSectionController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search")
         && IGTCanHook(objc_getClass("IGSearchBarWithFilterButtonController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search"))
         %init(MetaAISearch);
+    if (IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(boolForKey:), @"map intro")) %init(MapIntro);
 }
