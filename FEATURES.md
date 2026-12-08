@@ -19,7 +19,7 @@ Features grouped by area.
 - ➕ Floating (collapsing) stories bar
 - ➕ Grid feed mode (columns, cell shape, info bar, poster, stories bar, remember mode)
 - ✅ Hide sponsored posts in the home feed (`hideSponsoredFeed`)
-- ✅ Hide suggested accounts and Threads posts (`hideSuggestedUsers`, `hideThreadsPosts`; match rules need confirming on device)
+- ✅ Hide suggested accounts, Facebook suggestions and Threads posts (`hideSuggestedUsers`, `hideFacebookSuggestions`, `hideThreadsPosts`; match rules need confirming on device)
 - ✅ Hide Meta AI on posts (`hideMetaAI`)
 - ➕ Feed filtering: hide suggested posts, suggested reels, suggested users, Threads posts, stories bar, or all posts; hide by like-count range
 - ➕ Content filters: date posted, AI-labeled, paid partnerships, content type, video length, hidden words, hidden accounts

@@ -50,6 +50,8 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
             IGTPlace(@"Feed", @"Hidden posts are left out of your feed as it loads.", [IGTAdRow(@"hideSponsoredFeed", @"Sponsored Posts") arrayByAddingObjectsFromArray:@[
                 @{ @"key": @"hideSuggestedUsers", @"title": @"Suggested Accounts", @"default": @NO,
                    @"subtitle": @"The \"Suggested for you\" carousels." },
+                @{ @"key": @"hideFacebookSuggestions", @"title": @"Facebook Suggestions", @"default": @NO,
+                   @"subtitle": @"People you may know from Facebook." },
                 @{ @"key": @"hideThreadsPosts", @"title": @"Threads Posts", @"default": @NO },
                 @{ @"key": @"hideFeedYourAlgo", @"title": @"Your Algorithm Card", @"default": @NO },
             ]]),

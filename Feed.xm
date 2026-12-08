@@ -30,11 +30,24 @@ static BOOL IGTIsSponsored(id o) {
     return model && model != o && IGTIsSponsored(model);
 }
 
+// The suggested-accounts carousel (IGHScrollAYMFModel) is also used for "friends on Facebook"; its type fields say so.
+static BOOL IGTIsFacebookUnit(id o) {
+    if (!IGTNameHas(o, @"AYMF")) return NO;
+    for (NSString *key in @[@"netegoType", @"rankingAlgorithm", @"icon", @"title"]) {
+        id v = nil;
+        @try { v = [o valueForKey:key]; } @catch (NSException *e) {} // key not on this model in this Instagram version
+        NSString *t = [v isKindOfClass:NSString.class] ? [v lowercaseString] : nil;
+        if ([t containsString:@"facebook"] || [t containsString:@"fb_"] || [t containsString:@"xapp"]) return YES;
+    }
+    return NO;
+}
+
 // shortcut: suggested users and Threads units are matched by class name; confirm the names with
 // "Log screen changes" on (it lists each feed object type once) and tighten these rules.
 static BOOL IGTHideFeedObject(id o) {
     if (IGTHideAds(@"hideSponsoredFeed") && IGTIsSponsored(o)) return YES;
     if (IGTFlag(@"hideSuggestedUsers") && (IGTNameHas(o, @"SuggestedUser") || IGTNameHas(o, @"AYMF"))) return YES;
+    if (IGTFlag(@"hideFacebookSuggestions") && IGTIsFacebookUnit(o)) return YES;
     if (IGTFlag(@"hideFeedYourAlgo") && IGTNameHas(o, @"YourAlgo")) return YES;
     if (IGTFlag(@"hideSurveys") && IGTNameHas(o, @"Survey")) return YES;
     if (IGTFlag(@"hideThreadsPosts") && (IGTNameHas(o, @"Threads") || [NSStringFromClass([o class]) hasPrefix:@"BCN"])) return YES;
