@@ -65,6 +65,10 @@
     if (!IGTFlag(@"confirmReelLikes")) { %orig; return; }
     IGTConfirm(@"Like / unlike this reel?", @"Confirm", ^{ %orig; });
 }
+- (void)didTapRepostButton {
+    if (!IGTFlag(@"confirmReelReposts")) { %orig; return; }
+    IGTConfirm(@"Repost this reel?", @"Repost", ^{ %orig; });
+}
 %end
 %end
 
@@ -84,8 +88,9 @@
 %group CallConfirm
 %hook IGDirectThreadCallButtonsCoordinator
 - (void)_didTapButtonWithCallType:(NSInteger)type tapSource:(NSInteger)source {
-    if (!IGTFlag(@"confirmCalls")) { %orig; return; }
-    IGTConfirm(@"Start a call?", @"Call", ^{ %orig; });
+    BOOL video = type == 0; // 0 video, 1 audio (from _didTapVideoButton / _didTapAudioButton in 458)
+    if (!IGTFlag(video ? @"confirmVideoCalls" : @"confirmCalls")) { %orig; return; }
+    IGTConfirm(video ? @"Start a video call?" : @"Start an audio call?", @"Call", ^{ %orig; });
 }
 %end
 %end
@@ -103,7 +108,8 @@
         && IGTCanHook(ufi, @selector(UFIButtonBarDidTapOnRepost:), @"repost confirm")) %init(FeedConfirm);
 
     Class reelUFI = objc_getClass("_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI");
-    if (IGTCanHook(reelUFI, @selector(didTapLikeButton), @"reel like confirm"))
+    if (IGTCanHook(reelUFI, @selector(didTapLikeButton), @"reel like confirm")
+        && IGTCanHook(reelUFI, @selector(didTapRepostButton), @"reel repost confirm"))
         %init(ReelConfirm, IGSundialViewerVerticalUFI = reelUFI);
 
     Class storyLikes = objc_getClass("_TtC22IGStoryLikesController38IGStoryLikesInteractionControllingImpl");
