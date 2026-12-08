@@ -125,3 +125,6 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// Messages (Chats.xm): the unsent messages log page.
+void IGTOpenUnsentLog(UINavigationController *nav);
