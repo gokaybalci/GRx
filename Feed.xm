@@ -33,8 +33,10 @@ static BOOL IGTIsSponsored(id o) {
 // shortcut: suggested users and Threads units are matched by class name; confirm the names with
 // "Log screen changes" on (it lists each feed object type once) and tighten these rules.
 static BOOL IGTHideFeedObject(id o) {
-    if (IGTFlag(@"hideSponsoredFeed") && IGTIsSponsored(o)) return YES;
-    if (IGTFlag(@"hideSuggestedUsers") && IGTNameHas(o, @"SuggestedUser")) return YES;
+    if (IGTHideAds(@"hideSponsoredFeed") && IGTIsSponsored(o)) return YES;
+    if (IGTFlag(@"hideSuggestedUsers") && (IGTNameHas(o, @"SuggestedUser") || IGTNameHas(o, @"AYMF"))) return YES;
+    if (IGTFlag(@"hideFeedYourAlgo") && IGTNameHas(o, @"YourAlgo")) return YES;
+    if (IGTFlag(@"hideSurveys") && IGTNameHas(o, @"Survey")) return YES;
     if (IGTFlag(@"hideThreadsPosts") && (IGTNameHas(o, @"Threads") || [NSStringFromClass([o class]) hasPrefix:@"BCN"])) return YES;
     return NO;
 }
@@ -63,7 +65,7 @@ static BOOL IGTHideFeedObject(id o) {
 %hook IGExploreListKitDataSource
 - (NSArray *)objectsForListAdapter:(id)adapter {
     NSArray *objects = %orig;
-    if (!IGTFlag(@"hideExploreAds") || ![objects isKindOfClass:NSArray.class]) return objects;
+    if (!IGTHideAds(@"hideExploreAds") || ![objects isKindOfClass:NSArray.class]) return objects;
     return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) {
         return !IGTIsSponsored(o);
     }]];
@@ -74,7 +76,7 @@ static BOOL IGTHideFeedObject(id o) {
 %group ReelsAds
 %hook IGSundialFeedAdHandler
 - (BOOL)_isAdsFree {
-    if (IGTFlag(@"hideReelsAds")) return YES; // Instagram's own ad-free path
+    if (IGTHideAds(@"hideReelsAds")) return YES; // Instagram's own ad-free path
     return %orig;
 }
 %end

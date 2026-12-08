@@ -5,7 +5,7 @@ INSTALL_TARGET_PROCESSES = Instagram
 include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = IGG
-IGG_FILES = Tweak.xm Privacy.xm Stories.xm Feed.xm Reels.xm Social.xm Messages.xm Tabs.xm Appearance.xm ChatThemes.xm Follows.xm Session.xm Settings.mm Helpers.mm Downloader.mm Fonts.mm Keychain.mm Rebind.mm $(wildcard Pages/*.mm)
+IGG_FILES = Tweak.xm Clutter.xm Privacy.xm Stories.xm Feed.xm Reels.xm Social.xm Messages.xm Tabs.xm Appearance.xm ChatThemes.xm Follows.xm Session.xm Settings.mm Helpers.mm Downloader.mm Fonts.mm Keychain.mm Rebind.mm $(wildcard Pages/*.mm)
 IGG_CFLAGS = -fobjc-arc -DIGG_VERSION='"$(shell grep -oP "^Version: \K.*" control)"'
 # Font server with its token, e.g. IGG_FONT_SERVER=https://igg.gokay.homes/<TOKEN> make …; empty = Google Fonts only.
 IGG_CFLAGS += -DIGG_FONT_SERVER='"$(IGG_FONT_SERVER)"'

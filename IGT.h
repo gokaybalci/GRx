@@ -128,3 +128,5 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 
 // Reels (Feed.xm): the IGMedia of the reel whose cell contains `view` (any view inside the reel cell).
 id IGTReelMedia(UIView *view);
+// Ads (Pages/Ads.mm): YES when Hide All Ads is on or this place's own ad switch is.
+BOOL IGTHideAds(NSString *key);
