@@ -148,11 +148,11 @@ static BOOL IGTHoldStorySeen(id media) {
 %end
 %end
 
-// The reel's newest story id, read like Regram's isReelSeen hook: sortedItems.lastObject → ivar _mediaItem → mediaId.
+// The reel's newest story id, read like Regram's isReelSeen hook: sortedItems.lastObject → ivar _mediaItem_mediaItem → mediaId.
 static NSString *IGTTrayLastMediaId(id trayItem) {
     id items = IGTGet(trayItem, @selector(sortedItems));
     id last = [items isKindOfClass:NSArray.class] ? [items lastObject] : nil;
-    return IGTText(IGTGet(IGTIvar(last, "_mediaItem"), @selector(mediaId)));
+    return IGTText(IGTGet(IGTIvar(last, "_mediaItem_mediaItem"), @selector(mediaId)));
 }
 
 // Watched-but-unseen reels go to the end of the unseen part of the tray, keeping their ring, as if Instagram knew.
