@@ -62,7 +62,7 @@ Features grouped by area.
 - ⛔ Open password-locked reels (bypasses a lock the poster set)
 
 ## Messages (DMs)
-- ✅ Mark messages seen myself (`dmSeenMode`); eye button in chats (`dmSeenButton`); always send seen in chosen chats (`dmAlwaysSeen`); send seen when I send (`dmSeenOnSend`)
+- ✅ Mark messages seen myself (`dmSeenMode`); always send seen in chosen chats (`dmAlwaysSeen`); send seen when I send or reply (`dmSeenOnSend`) or react (`dmSeenOnReact`)
 - ➕ Send seen when I type or react; leave chat after seen
 - ✅ Hide that I'm typing, all chats (`hideTyping`)
 - ➕ Typing shown only in selected chats

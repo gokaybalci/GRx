@@ -26,7 +26,6 @@ static NSArray<NSDictionary *> *IGTPickListPage(NSString *key, NSString *recentK
 
 NSArray<NSDictionary *> *IGTPrivacyPage(void) {
     IGTChoices dmModes = ^{ return @[ @[@"off", @"Off"], @[@"all", @"All Chats"] ]; };
-    IGTChoices seenButton = ^{ return @[ @[@"off", @"Off"], @[@"button", @"Mark Seen"] ]; };
     return @[
         @{ @"title": @"Stories", @"items": @[
             @{ @"key": @"noStorySeen", @"title": @"Mark Stories Seen Myself", @"default": @YES,
@@ -49,13 +48,14 @@ NSArray<NSDictionary *> *IGTPrivacyPage(void) {
             @{ @"title": @"Always Send Seen In…", @"detail": [^{ return IGTListCount(@"dmAlwaysSeen"); } copy],
                @"page": [^{ return IGTPickListPage(@"dmAlwaysSeen", @"dmRecentChats", @"Recent Chats",
                    @"Chats you opened lately. Chats you add send seen as usual."); } copy] },
-            @{ @"key": @"dmSeenButton", @"title": @"Seen Button in Chats", @"default": @"button", @"choices": seenButton },
             @{ @"title": @"Also Send Seen When…", @"page": [^{ return @[ @{ @"items": @[
-                @{ @"key": @"dmSeenOnSend", @"title": @"I Send a Message", @"default": @NO,
-                   @"subtitle": @"Marks the chat seen right after you send something." },
+                @{ @"key": @"dmSeenOnSend", @"title": @"I Send a Message", @"default": @YES,
+                   @"subtitle": @"Marks the chat seen right after you send or reply to something." },
+                @{ @"key": @"dmSeenOnReact", @"title": @"I React to a Message", @"default": @YES,
+                   @"subtitle": @"Marks the chat seen right after you react to a message." },
             ] } ]; } copy] },
             @{ @"info": @"While Mark Messages Seen Myself is on, opening a chat doesn't send \"Seen\".\n\n"
-                         "Tap the eye button at the top right of a chat to mark it seen. "
+                         "Replying or reacting marks the chat seen (Also Send Seen When…). "
                          "Chats in Always Send Seen In… send seen as usual." },
         ] },
         @{ @"title": @"Typing", @"items": @[

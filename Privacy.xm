@@ -154,7 +154,6 @@ static void IGTRememberStoryLocally(id media, NSString *reelPK) {
 static __weak UIViewController *gThreadVC;
 static __weak id gPendingTracker;
 static BOOL gBypassDMSeen;
-static const NSInteger kSeenButtonTag = 0x16C3;
 
 static NSString *IGTThreadId(UIViewController *vc) { return IGTText(IGTGet(vc, @selector(threadId))); }
 
@@ -175,39 +174,10 @@ static BOOL IGTHoldDMSeen(void) {
     return !(tid && IGTPrivacyList(@"dmAlwaysSeen")[tid]);
 }
 
-static void IGTMarkChatSeen(BOOL quiet) {
-    id tracker = gPendingTracker;
-    if (!tracker) { if (!quiet) IGTToast(@"Nothing to mark seen"); return; }
+static void IGTMarkChatSeen(void) {
     gBypassDMSeen = YES;
-    [tracker markLastMessageAsSeen];
+    [gPendingTracker markLastMessageAsSeen];
     gBypassDMSeen = NO;
-    if (!quiet) IGTToast(@"Marked seen");
-}
-
-static void IGTUpdateSeenButton(UIViewController *vc) {
-    UIView *root = vc.view;
-    UIButton *button = (UIButton *)[root viewWithTag:kSeenButtonTag];
-    if (!button) {
-        button = [UIButton buttonWithType:UIButtonTypeSystem primaryAction:[UIAction actionWithHandler:^(UIAction *a) { IGTMarkChatSeen(NO); }]];
-        [button setImage:[UIImage systemImageNamed:@"eye.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17]]
-                forState:UIControlStateNormal];
-        button.tintColor = UIColor.whiteColor;
-        button.backgroundColor = [UIColor colorWithWhite:0.15 alpha:0.85];
-        button.layer.cornerRadius = 20;
-        button.accessibilityLabel = @"Mark chat seen";
-        button.tag = kSeenButtonTag;
-        button.translatesAutoresizingMaskIntoConstraints = NO;
-        [root addSubview:button];
-        // Right edge, under the chat header.
-        [NSLayoutConstraint activateConstraints:@[
-            [button.trailingAnchor constraintEqualToAnchor:root.safeAreaLayoutGuide.trailingAnchor constant:-12],
-            [button.topAnchor constraintEqualToAnchor:root.safeAreaLayoutGuide.topAnchor constant:64],
-            [button.widthAnchor constraintEqualToConstant:40],
-            [button.heightAnchor constraintEqualToConstant:40],
-        ]];
-    }
-    button.hidden = ![IGTString(@"dmSeenButton") isEqualToString:@"button"] || !IGTHoldDMSeen();
-    [root bringSubviewToFront:button];
 }
 
 %group ThreadView
@@ -216,15 +186,7 @@ static void IGTUpdateSeenButton(UIViewController *vc) {
     %orig;
     gThreadVC = self;
     IGTPrivacyRecentAdd(@"dmRecentChats", IGTThreadId(self), IGTThreadName(self));
-    IGTUpdateSeenButton(self);
-    if (!IGTHoldDMSeen()) IGTMarkChatSeen(YES); // the tracker can run before this screen appears and hold an always-seen chat
-    // shortcut: diagnostic for the eye button not showing on 458; remove once it shows.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-        UIView *button = [self.view viewWithTag:kSeenButtonTag];
-        UIView *hit = button.window ? [button.window hitTest:[button convertPoint:CGPointMake(20, 20) toView:nil] withEvent:nil] : nil;
-        IGTLog(@"DM seen button: setting=%@ hidden=%d frame=%@ window=%d hit=%@", IGTString(@"dmSeenButton"), button.hidden,
-               NSStringFromCGRect([button convertRect:button.bounds toView:nil]), button.window != nil, hit.class);
-    });
+    if (!IGTHoldDMSeen()) IGTMarkChatSeen(); // the tracker can run before this screen appears and hold an always-seen chat
 }
 %end
 %end
@@ -251,7 +213,10 @@ static void IGTUpdateSeenButton(UIViewController *vc) {
 %hook IGDirectOutgoingUpdateService
 - (id)sendMessageUpdate:(id)update messageId:(id)mid threadKey:(id)key originalMessageClientContext:(id)ctx sentDate:(id)date productType:(NSInteger)type foaS2SLogger:(id)a igdS2SLogger:(id)b isTAMMessage:(BOOL)tam isInstamadillo:(BOOL)im isInstamadilloTTLC:(BOOL)ttlc {
     if (IGTIvar(update, "_markSeen_type") && IGTHoldDMSeen()) return nil; // the tracker's caller drops the result
-    return %orig;
+    id result = %orig;
+    if (IGTIvar(update, "_reaction_operation") && IGTHoldDMSeen() && IGTFlag(@"dmSeenOnReact"))
+        dispatch_async(dispatch_get_main_queue(), ^{ IGTMarkChatSeen(); });
+    return result;
 }
 %end
 %end
@@ -260,7 +225,7 @@ static void IGTUpdateSeenButton(UIViewController *vc) {
 %hook IGDirectThreadViewFeatureManager
 - (void)composerContentDidSendMessageWithContent:(id)content {
     %orig;
-    if (IGTFlag(@"dmSeenOnSend")) IGTMarkChatSeen(YES);
+    if (IGTFlag(@"dmSeenOnSend")) IGTMarkChatSeen();
 }
 %end
 %end
