@@ -82,7 +82,7 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
 }
 
 NSNumber *IGTTrackedFollower(NSString *pk) {
-    NSDictionary *followers = IGTFollowEntry(@"Followers")[@"snapshot"];
+    NSDictionary *followers = IGTFollowList(@"Followers")[@"snapshot"];
     if (!pk.length || ![followers isKindOfClass:NSDictionary.class]) return nil;
     return @(followers[pk] != nil);
 }

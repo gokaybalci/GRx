@@ -1,5 +1,5 @@
 // Themes page: a theme is a saved look (background, pure black, keyboard, app icon) you switch between with the
-// cards at the top. Fonts and chat themes are shared by every theme. The theme in use is always the live settings:
+// cards at the top. Each theme carries its own font and chat theme too. The theme in use is always the live settings:
 // changing one of its keys saves it into that theme, or into a new copy when the theme is built in.
 #import "../IGT.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
@@ -35,12 +35,12 @@ NSDictionary *IGTChatThemeColors(void) {
 
 static BOOL gApplying; // switching themes: our own IGTSet calls aren't edits
 
-static NSArray<NSString *> *IGTThemeKeys(void) { return @[@"appearance", @"trueBlack", @"keyboard", @"appIcon"]; }
+static NSArray<NSString *> *IGTThemeKeys(void) { return @[@"appearance", @"trueBlack", @"keyboard", @"appIcon", @"appFont", @"chatTheme", @"chatThemeBackground", @"chatThemeAccent"]; }
 
 static NSArray<NSDictionary *> *IGTBuiltInThemes(void) {
     return @[
         @{ @"id": @"blossom", @"name": @"Blossom", @"builtIn": @YES,
-           @"values": @{ @"appearance": @"light", @"trueBlack": @NO, @"keyboard": @"light", @"appIcon": @"" },
+           @"values": @{ @"appearance": @"light", @"trueBlack": @NO, @"keyboard": @"light", @"appIcon": @"", @"appFont": @"", @"chatTheme": @"rose" },
            @"preview": @[@"#FDE6EC", @"#FBD0DC", @"#FFFFFF", @"#F2557C"] }, // card, panel, incoming bubble, accent
     ];
 }
@@ -416,7 +416,7 @@ static NSArray<NSDictionary *> *IGTChatThemesPage(void) {
         return (NSArray *)rows;
     };
     NSArray *items = @[
-        @{ @"key": @"chatTheme", @"title": @"Chat Theme", @"icon": @"paintbrush", @"default": @"black", @"choices": chatThemes },
+        @{ @"key": @"chatTheme", @"title": @"Chat Theme", @"icon": @"paintbrush", @"default": @"default", @"choices": chatThemes },
         @{ @"key": @"chatThemeBackground", @"title": @"Custom Background", @"default": @"#101828", @"color": @YES },
         @{ @"key": @"chatThemeAccent", @"title": @"Custom Bubbles and Accent", @"default": @"#8B5CF6", @"color": @YES },
     ];
@@ -430,7 +430,7 @@ static NSArray<NSDictionary *> *IGTFontsPage(void) {
             [rows addObject:@[f, f]];
         return (NSArray *)rows;
     };
-    return @[ @{ @"footer": @"The app font applies after you restart Instagram. Fonts are shared by all your themes.", @"items": @[
+    return @[ @{ @"footer": @"The app font applies after you restart Instagram. Each theme keeps its own font.", @"items": @[
         @{ @"key": @"appFont", @"title": @"App Font", @"icon": @"textformat", @"default": @"", @"choices": fonts },
         @{ @"title": @"Google Fonts", @"icon": @"globe", @"subtitle": @"Get them from Google Fonts or your server",
            @"action": [^(UINavigationController *nav) { [nav pushViewController:IGTGoogleFontsViewController() animated:YES]; } copy] },
@@ -506,7 +506,7 @@ NSArray<NSDictionary *> *IGTThemesPage(void) {
             @{ @"title": @"Day & Night", @"icon": @"sun.max", @"badge": @"New", @"subtitle": @"Switch between two themes at set times",
                @"page": [^{ return IGTDayNightPage(); } copy], @"detail": [^{ return IGTOnOff(@"dayNight"); } copy] },
         ] },
-        @{ @"title": @"Libraries", @"footer": @"Fonts and chat themes are shared by all your themes.", @"items": @[
+        @{ @"title": @"Libraries", @"footer": @"The font and chat theme you pick are saved into the theme in use.", @"items": @[
             IGTFontsRow(),
             IGTChatThemesRow(),
         ] },

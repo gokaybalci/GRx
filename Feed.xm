@@ -353,7 +353,7 @@ static NSArray<UIMenuElement *> *IGTHeaderMenuItems(void) {
     if (IGTFlag(@"headerMenuAnalyzer"))
         [items addObject:[UIAction actionWithTitle:@"Profile Analyzer" image:[UIImage systemImageNamed:@"person.crop.rectangle"]
                                         identifier:nil handler:^(UIAction *a) {
-            IGTOpenSettingsOn(^(UINavigationController *nav) { IGTShowFollowReport(nav); });
+            IGTOpenSettingsOn(^(UINavigationController *nav) { [nav pushViewController:IGTProfileAnalyzerViewController() animated:NO]; });
         }]];
     if (IGTFlag(@"headerMenuDownloads"))
         [items addObject:[UIAction actionWithTitle:@"Downloads" image:[UIImage systemImageNamed:@"arrow.down.circle"]

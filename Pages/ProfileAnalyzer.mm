@@ -529,6 +529,8 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
 }
 @end
 
+UIViewController *IGTProfileAnalyzerViewController(void) { return [IGTPAController new]; }
+
 NSDictionary *IGTProfileAnalyzerRow(NSDictionary *menuRow) {
     NSMutableDictionary *row = [menuRow mutableCopy];
     row[@"action"] = [^(UINavigationController *nav) { [nav pushViewController:[IGTPAController new] animated:YES]; } copy];
