@@ -10,6 +10,7 @@
 @interface IGSundialViewerVideoCell : UIView
 - (void)pauseWithReason:(NSInteger)reason;
 - (void)playWithReason:(NSInteger)reason;
+- (BOOL)isPlaying;
 - (void)setControlOverlayAlpha:(double)alpha shouldUpdateVideoControls:(BOOL)a shouldUpdateSubtitleOverlay:(BOOL)b shouldUpdateGlow:(BOOL)c;
 @end
 @interface IGMediaOverlayProfileWithPasswordView : UIView
@@ -310,9 +311,10 @@ static BOOL IGTIsEdgeHold(UIView *cell, id gesture) {
     return x < w * 0.2 || x > w * 0.8; // shortcut: Instagram's own edge width isn't exposed; 20% stays inside it
 }
 
-static void IGTSetPausedByHold(IGSundialViewerVideoCell *cell, BOOL paused) {
+static void IGTSetPausedByHold(IGSundialViewerVideoCell *cell, BOOL paused, BOOL wasPlaying) {
     // Reason 0 for both, so the pause Instagram records is the one lifted again.
-    if (paused) [cell pauseWithReason:0]; else [cell playWithReason:0];
+    // A reel the user had already tap-paused stays paused after the hold.
+    if (paused) [cell pauseWithReason:0]; else if (wasPlaying) [cell playWithReason:0];
     [cell setControlOverlayAlpha:(paused ? 0 : 1) shouldUpdateVideoControls:YES shouldUpdateSubtitleOverlay:NO shouldUpdateGlow:NO];
 }
 
@@ -320,17 +322,19 @@ static void IGTSetPausedByHold(IGSundialViewerVideoCell *cell, BOOL paused) {
 %hook IGSundialViewerVideoCell
 - (void)gestureController:(id)controller didObserveLongPressBegin:(id)gesture {
     BOOL ours = IGTFlag(@"reelHoldToPause") && !IGTIsEdgeHold((UIView *)self, gesture);
-    objc_setAssociatedObject(self, &kHoldStateKey, ours ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    // Holds whether the reel was playing when the hold began, so release only resumes what the hold paused.
+    objc_setAssociatedObject(self, &kHoldStateKey, ours ? @([self isPlaying]) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (!ours) { %orig; return; }
-    IGTSetPausedByHold(self, YES);
+    IGTSetPausedByHold(self, YES, NO);
 }
 - (void)gestureController:(id)controller didObserveLongPressChange:(id)gesture {
     if (!objc_getAssociatedObject(self, &kHoldStateKey)) %orig;
 }
 - (void)gestureController:(id)controller didObserveLongPressEnd:(id)gesture {
-    if (!objc_getAssociatedObject(self, &kHoldStateKey)) { %orig; return; }
+    NSNumber *wasPlaying = objc_getAssociatedObject(self, &kHoldStateKey);
+    if (!wasPlaying) { %orig; return; }
     objc_setAssociatedObject(self, &kHoldStateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    IGTSetPausedByHold(self, NO);
+    IGTSetPausedByHold(self, NO, wasPlaying.boolValue);
 }
 %end
 %end
