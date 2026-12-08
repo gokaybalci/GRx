@@ -44,9 +44,16 @@ NSDictionary *IGTFollowList(NSString *name) {
     return nil;
 }
 
+// A user's profile picture URL as a string: 458's IGUser has profilePicURLString; older builds had profilePicURL.
+NSString *IGTProfilePicURL(id user) {
+    id url = IGTSafeValue(user, @"profilePicURLString") ?: IGTSafeValue(user, @"profilePicURL");
+    if ([url isKindOfClass:NSURL.class]) url = [url absoluteString];
+    return [url isKindOfClass:NSString.class] && [url length] ? url : nil;
+}
+
 NSInteger IGTFollowScanCount(void) { return [IGTFollowsData()[@"scans"] integerValue]; }
 
-static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSString *, NSString *> *scan, NSDictionary *pics) {
+static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSString *, NSString *> *scan, NSDictionary *pics, NSDictionary *privates) {
     NSMutableDictionary *data = IGTFollowsData();
     NSMutableDictionary *entry = [data[typeKey] mutableCopy] ?: [NSMutableDictionary dictionary];
     NSDictionary *previous = entry[@"snapshot"];
@@ -70,6 +77,7 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
     }
     entry[@"snapshot"] = scan;
     entry[@"pics"] = pics;
+    entry[@"private"] = privates;
     entry[@"name"] = name;
     entry[@"date"] = IGTNow();
     for (NSString *key in data.allKeys) // older versions keyed lists by Instagram's list type number
@@ -119,6 +127,7 @@ id IGTFindUserSession(void) {
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *scan;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *pics; // pk → profile picture URL
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *privates; // pk → YES for private accounts
 @property (nonatomic, copy) void (^done)(BOOL ok);
 @end
 
@@ -129,6 +138,7 @@ id IGTFindUserSession(void) {
     s.done = done;
     s.scan = [NSMutableDictionary dictionary];
     s.pics = [NSMutableDictionary dictionary];
+    s.privates = [NSMutableDictionary dictionary];
     NSString *path = [NSString stringWithFormat:@"/friendships/%@/%@/", pk, name.lowercaseString];
     s.source = [[objc_getClass("IGUserListNetworkDataSource") alloc] initWithUserSession:session fetchPath:path
                                                                endpointLoggingIdentifier:@"grx_follow_tracker"];
@@ -141,7 +151,7 @@ id IGTFindUserSession(void) {
 - (void)finish:(BOOL)ok why:(NSString *)why {
     if (!self.done) return;
     IGTLog(@"follow scan %@: %@ (%lu users)", ok ? @"finished" : @"stopped", why, (unsigned long)self.scan.count);
-    if (ok) IGTCommitScan(self.name, self.name, self.scan, self.pics);
+    if (ok) IGTCommitScan(self.name, self.name, self.scan, self.pics, self.privates);
     void (^done)(BOOL) = self.done;
     self.done = nil;
     [self.source setDelegate:nil];
@@ -154,8 +164,9 @@ id IGTFindUserSession(void) {
         NSString *pk = [IGTSafeValue(user, @"pk") description];
         id username = IGTSafeValue(user, @"username");
         if (pk.length && [username isKindOfClass:NSString.class]) self.scan[pk] = username;
-        NSString *pic = [IGTSafeValue(user, @"profilePicURL") description];
+        NSString *pic = IGTProfilePicURL(user);
         if (pk.length && pic.length) self.pics[pk] = pic;
+        if (pk.length && [IGTSafeValue(user, @"isPrivate") boolValue]) self.privates[pk] = @YES;
     }
     if (self.scan.count > kIGTFollowLimit) return [self finish:NO why:@"over the limit"];
     if (![self.source moreUsersAvailable]) return [self finish:YES why:@"complete"];

@@ -121,9 +121,10 @@ static void IGTPAOpenProfile(UINavigationController *nav, NSString *username) {
 
 #pragma mark - User list
 
-// Rows are @[username, detail, picture URL]; a section is @{title, rows}.
+// Rows are @[username, detail, picture URL] plus @(private) when the scan knows; a section is @{title, rows}.
 @interface IGTPAListController : UITableViewController
-@property (nonatomic, copy) NSArray<NSDictionary *> *sections;
+@property (nonatomic, copy) NSArray<NSDictionary *> *sections;    // shown
+@property (nonatomic, copy) NSArray<NSDictionary *> *allSections; // before the Public/Private filter
 @end
 
 @implementation IGTPAListController
@@ -135,8 +136,40 @@ static void IGTPAOpenProfile(UINavigationController *nav, NSString *username) {
     UIButton *back = [UIButton buttonWithType:UIButtonTypeSystem];
     [back addTarget:self action:@selector(back) forControlEvents:UIControlEventTouchUpInside];
     self.navigationItem.leftBarButtonItem = IGTPACircleButton(back, @"chevron.left");
+    self.allSections = self.sections;
+    BOOL knowsPrivacy = NO;
+    for (NSDictionary *s in self.allSections) for (NSArray *row in s[@"rows"]) if (row.count > 3) knowsPrivacy = YES;
+    if (!knowsPrivacy) return; // lists from older scans, or activity lists
+    UISegmentedControl *filter = [[UISegmentedControl alloc] initWithItems:@[@"All", @"Public", @"Private"]];
+    filter.selectedSegmentIndex = 0;
+    filter.selectedSegmentTintColor = kPACard;
+    [filter setTitleTextAttributes:@{ NSForegroundColorAttributeName: UIColor.whiteColor } forState:UIControlStateNormal];
+    [filter addTarget:self action:@selector(filterChanged:) forControlEvents:UIControlEventValueChanged];
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 52)];
+    filter.translatesAutoresizingMaskIntoConstraints = NO;
+    [header addSubview:filter];
+    [NSLayoutConstraint activateConstraints:@[
+        [filter.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20],
+        [filter.trailingAnchor constraintEqualToAnchor:header.trailingAnchor constant:-20],
+        [filter.centerYAnchor constraintEqualToAnchor:header.centerYAnchor],
+    ]];
+    self.tableView.tableHeaderView = header;
 }
 - (void)back { [self.navigationController popViewControllerAnimated:YES]; }
+- (void)filterChanged:(UISegmentedControl *)filter {
+    NSInteger want = filter.selectedSegmentIndex; // 0 all, 1 public, 2 private
+    NSMutableArray *sections = [NSMutableArray array];
+    for (NSDictionary *s in self.allSections) {
+        NSMutableArray *rows = [NSMutableArray array];
+        for (NSArray *row in s[@"rows"]) {
+            BOOL isPrivate = row.count > 3 && [row[3] boolValue];
+            if (want == 0 || (want == 2) == isPrivate) [rows addObject:row];
+        }
+        [sections addObject:@{ @"title": s[@"title"] ?: @"", @"rows": rows }];
+    }
+    self.sections = sections;
+    [self.tableView reloadData];
+}
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return self.sections.count; }
 - (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return MAX([self.sections[s][@"rows"] count], 1); }
@@ -159,7 +192,8 @@ static void IGTPAOpenProfile(UINavigationController *nav, NSString *username) {
     NSArray *row = rows[ip.row];
     cell.textLabel.text = [@"@" stringByAppendingString:row[0]];
     cell.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-    cell.detailTextLabel.text = [row[1] length] ? row[1] : nil;
+    NSString *detail = row.count > 3 && [row[3] boolValue] ? ([row[1] length] ? [row[1] stringByAppendingString:@" · Private"] : @"Private") : row[1];
+    cell.detailTextLabel.text = detail.length ? detail : nil;
     cell.imageView.image = IGTPAPlaceholder(44);
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     __weak UITableViewCell *weak = cell;
@@ -294,11 +328,17 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
     NSMutableDictionary *pics = [NSMutableDictionary dictionary];
     [pics addEntriesFromDictionary:followersList[@"pics"]];
     [pics addEntriesFromDictionary:followingList[@"pics"]];
+    NSMutableDictionary *privates = [NSMutableDictionary dictionary];
+    if ([followersList[@"private"] isKindOfClass:NSDictionary.class]) [privates addEntriesFromDictionary:followersList[@"private"]];
+    if ([followingList[@"private"] isKindOfClass:NSDictionary.class]) [privates addEntriesFromDictionary:followingList[@"private"]];
+    BOOL knowsPrivacy = followersList[@"private"] != nil && followingList[@"private"] != nil; // scans before this build didn't save it
     BOOL scanned = followers && following;
 
     NSArray *(^rowsFor)(NSDictionary *, NSArray *, NSString *) = ^NSArray *(NSDictionary *names, NSArray *pks, NSString *detail) {
         NSMutableArray *rows = [NSMutableArray array];
-        for (NSString *pk in pks) [rows addObject:@[names[pk], detail ?: @"", pics[pk] ?: @""]];
+        for (NSString *pk in pks)
+            [rows addObject:knowsPrivacy ? @[names[pk], detail ?: @"", pics[pk] ?: @"", @([privates[pk] boolValue])]
+                                         : @[names[pk], detail ?: @"", pics[pk] ?: @""]];
         [rows sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) { return [a[0] caseInsensitiveCompare:b[0]]; }];
         return rows;
     };
@@ -368,7 +408,7 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
     NSString *username = [IGTSafeValue(me, @"username") description], *fullName = [IGTSafeValue(me, @"fullName") description];
     id followerCount = IGTSafeValue(me, @"followerCount"), followingCount = IGTSafeValue(me, @"followingCount");
 
-    UIImageView *avatar = IGTPAAvatarView([IGTSafeValue(me, @"profilePicURL") description], 96);
+    UIImageView *avatar = IGTPAAvatarView(IGTProfilePicURL(me), 96);
     avatar.layer.borderWidth = 2;
     avatar.layer.borderColor = kPALine.CGColor;
 

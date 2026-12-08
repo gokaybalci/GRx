@@ -149,6 +149,7 @@ id IGTCurrentUser(void); // your IGUser, or nil
 extern NSString *const IGTFollowScanChangedNotification; // a scan started or ended
 NSDictionary *IGTProfileAnalyzerRow(NSDictionary *menuRow); // main-menu row that opens the dashboard
 UIViewController *IGTProfileAnalyzerViewController(void);
+NSString *IGTProfilePicURL(id user); // Follows.xm: profile picture URL string, or nil
 // Instagram's IGUserSession, from any view controller holding one (Follows.xm); nil before the UI is up.
 // Stories Archive (Archive.xm): the saved-stories screen.
 void IGTOpenStoriesArchive(UINavigationController *nav);
