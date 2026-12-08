@@ -494,10 +494,13 @@ UIViewController *IGTPageViewController(NSString *title, IGTPageBlock page) {
 @end
 
 void IGTOpenSettings(void) {
-    UIViewController *top = IGTTopViewController();
-    if (!top || [top isKindOfClass:IGTSettingsNav.class]) return;
-    UIViewController *root = IGTPageViewController(@"IGG", ^{ return IGTRootPage(); });
-    [top presentViewController:[[IGTSettingsNav alloc] initWithRootViewController:root] animated:YES completion:nil];
+    if ([IGTTopViewController() isKindOfClass:IGTSettingsNav.class]) return;
+    IGTUnlockSettings(^{
+        UIViewController *top = IGTTopViewController();
+        if (!top || [top isKindOfClass:IGTSettingsNav.class]) return;
+        UIViewController *root = IGTPageViewController(@"IGG", ^{ return IGTRootPage(); });
+        [top presentViewController:[[IGTSettingsNav alloc] initWithRootViewController:root] animated:YES completion:nil];
+    });
 }
 
 #pragma mark - Startup

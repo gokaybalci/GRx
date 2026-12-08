@@ -160,3 +160,6 @@ void IGTPickFiles(UIViewController *from, NSArray *types, BOOL multiple, void (^
 // Imports .ttf/.otf files into IGG's font library and makes the last one the app font.
 void IGTImportFonts(UIViewController *from, void (^done)(void));
 extern BOOL gIGTKeyboardHooked; // Appearance.xm: the "keyboard" setting works on this iOS
+// IGG page (Pages/About.mm, Links.xm): runs `go` after Face ID / passcode when Lock Settings is on.
+void IGTUnlockSettings(void (^go)(void));
+NSArray<NSDictionary *> *IGTShortcutsPage(void); // instagram://igg links
