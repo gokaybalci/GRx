@@ -2,6 +2,7 @@
 // downloads into Library/IGG-Fonts; downloaded families are registered with CoreText at launch so App font can use them.
 #import "IGT.h"
 #import <CoreText/CoreText.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 static NSMutableDictionary<NSString *, NSString *> *gDownloaded; // Google family → family name CoreText registered
 
@@ -280,4 +281,44 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
 
 UIViewController *IGTGoogleFontsViewController(void) {
     return [[IGTGoogleFontsController alloc] initWithStyle:UITableViewStyleInsetGrouped];
+}
+
+@interface IGTFilePicker : NSObject <UIDocumentPickerDelegate>
+@property (nonatomic, copy) void (^picked)(NSArray<NSURL *> *urls);
+@end
+@implementation IGTFilePicker
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls { self.picked(urls); }
+@end
+
+void IGTPickFiles(UIViewController *from, NSArray *types, BOOL multiple, void (^picked)(NSArray<NSURL *> *urls)) {
+    static char key;
+    UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:YES];
+    picker.allowsMultipleSelection = multiple;
+    IGTFilePicker *delegate = [IGTFilePicker new];
+    delegate.picked = picked;
+    picker.delegate = delegate;
+    objc_setAssociatedObject(picker, &key, delegate, OBJC_ASSOCIATION_RETAIN_NONATOMIC); // the picker holds its delegate weakly
+    [from presentViewController:picker animated:YES completion:nil];
+}
+
+// Each imported file gets its own "Imported-<file>" folder, so it can't clash with a Google family's folder.
+void IGTImportFonts(UIViewController *from, void (^done)(void)) {
+    IGTPickFiles(from, @[UTTypeFont], YES, ^(NSArray<NSURL *> *urls) {
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSString *last;
+        for (NSURL *url in urls) {
+            NSString *name = [@"Imported-" stringByAppendingString:url.URLByDeletingPathExtension.lastPathComponent];
+            NSURL *dir = [IGTLibraryURL(@"IGG-Fonts") URLByAppendingPathComponent:name];
+            [fm removeItemAtURL:dir error:nil];
+            [fm createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:nil];
+            NSString *family = [fm copyItemAtURL:url toURL:[dir URLByAppendingPathComponent:url.lastPathComponent] error:nil] ? IGTRegisterFontDir(dir) : nil;
+            if (!family) { [fm removeItemAtURL:dir error:nil]; continue; }
+            gDownloaded[name] = family;
+            last = family;
+        }
+        if (!last) { IGTToast(@"That isn't a font IGG can use"); return; }
+        IGTSet(@"appFont", last);
+        IGTToast([NSString stringWithFormat:@"App font: %@. Restart Instagram to apply", last]);
+        if (done) done();
+    });
 }
