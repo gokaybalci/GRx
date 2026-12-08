@@ -136,3 +136,5 @@ void IGTPrivacyListSet(NSString *key, NSString *id_, NSString *name);
 NSArray<NSArray<NSString *> *> *IGTPrivacyRecent(NSString *key);
 // Filters (Filters.xm): a newline-separated list setting (hidden words, hidden accounts), trimmed, empties dropped.
 NSArray<NSString *> *IGTFilterList(NSString *key);
+// Messages (Chats.xm): the unsent messages log page.
+void IGTOpenUnsentLog(UINavigationController *nav);
