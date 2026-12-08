@@ -2,7 +2,7 @@
 //   instagram://grx                      GRx settings
 //   instagram://grx/<page>               a page, e.g. instagram://grx/privacy
 //   instagram://grx/set/<key>/<on|off|toggle>
-// Instagram has no "igg" route, so we take those URLs before its scene delegate sees them.
+// Instagram has no "grx" route, so we take those URLs before its scene delegate sees them.
 #import "IGT.h"
 
 typedef NSArray<NSDictionary *> *(*IGTPageFn)(void);
@@ -17,7 +17,7 @@ static const struct { const char *slug, *title; IGTPageFn page; } kPages[] = {
 static const int kPageCount = sizeof(kPages) / sizeof(kPages[0]);
 
 static BOOL IGTIsBoolSetting(NSString *key) {
-    id def = [[NSUserDefaults.standardUserDefaults volatileDomainForName:NSRegistrationDomain] objectForKey:[@"igg." stringByAppendingString:key]];
+    id def = [[NSUserDefaults.standardUserDefaults volatileDomainForName:NSRegistrationDomain] objectForKey:[@"grx." stringByAppendingString:key]];
     return [def isKindOfClass:NSNumber.class];
 }
 
@@ -35,7 +35,7 @@ static void IGTOpenPage(NSString *slug) {
 
 // YES when the URL is ours (handled or not), so Instagram never sees it.
 static BOOL IGTHandleLink(NSURL *url) {
-    if (![url.scheme.lowercaseString isEqualToString:@"instagram"] || ![url.host.lowercaseString isEqualToString:@"igg"]) return NO;
+    if (![url.scheme.lowercaseString isEqualToString:@"instagram"] || ![url.host.lowercaseString isEqualToString:@"grx"]) return NO;
     NSMutableArray<NSString *> *parts = [url.pathComponents mutableCopy];
     [parts removeObject:@"/"];
     IGTLog(@"link %@", url.absoluteString);
@@ -65,7 +65,7 @@ static NSSet *IGTTakeLinks(NSSet<UIOpenURLContext *> *contexts) {
 static void IGTLaunchLinks(UISceneConnectionOptions *options) {
     for (UIOpenURLContext *c in options.URLContexts) {
         NSURL *url = c.URL;
-        if ([url.host.lowercaseString isEqualToString:@"igg"])
+        if ([url.host.lowercaseString isEqualToString:@"grx"])
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ IGTHandleLink(url); });
     }
 }

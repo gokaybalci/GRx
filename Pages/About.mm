@@ -33,11 +33,11 @@ static NSString *IGTBiometryName(void) {
 
 #pragma mark - Backups
 
-// Every GRx setting with its default, as registered from the pages (Settings.mm), without the "igg." prefix.
+// Every GRx setting with its default, as registered from the pages (Settings.mm), without the "grx." prefix.
 static NSDictionary *IGTSettingDefaults(void) {
     NSMutableDictionary *out = [NSMutableDictionary dictionary];
     [[NSUserDefaults.standardUserDefaults volatileDomainForName:NSRegistrationDomain] enumerateKeysAndObjectsUsingBlock:^(NSString *k, id v, BOOL *stop) {
-        if ([k hasPrefix:@"igg."]) out[[k substringFromIndex:4]] = v;
+        if ([k hasPrefix:@"grx."]) out[[k substringFromIndex:4]] = v;
     }];
     return out;
 }
@@ -59,7 +59,7 @@ static void IGTRestoreSettings(NSURL *url) {
     [(NSDictionary *)plist enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) {
         if (![k isKindOfClass:NSString.class] || !IGTSameKind(defaults[k], v)) return;
         // Unchanged values are skipped: setting the same icon again would still show iOS's icon alert.
-        if (![v isEqual:[NSUserDefaults.standardUserDefaults objectForKey:[@"igg." stringByAppendingString:k]]]) IGTSet(k, v);
+        if (![v isEqual:[NSUserDefaults.standardUserDefaults objectForKey:[@"grx." stringByAppendingString:k]]]) IGTSet(k, v);
         restored++;
     }];
     IGTToast(restored ? [NSString stringWithFormat:@"Restored %d settings", restored] : @"No GRx settings in that file");
@@ -86,7 +86,7 @@ static void IGTPickBackup(UINavigationController *nav) {
 static void IGTResetSettings(void) {
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     [IGTSettingDefaults() enumerateKeysAndObjectsUsingBlock:^(NSString *k, id def, BOOL *stop) {
-        NSString *full = [@"igg." stringByAppendingString:k];
+        NSString *full = [@"grx." stringByAppendingString:k];
         id current = [d objectForKey:full];
         // IGTSet applies the side effects (icon, light/dark); then drop the stored copy so future defaults apply.
         if (![current isEqual:def]) IGTSet(k, def);
@@ -199,7 +199,7 @@ static NSArray<NSDictionary *> *IGTSetupCheckPage(void) {
     id keychain = IGTEntitlement(@"keychain-access-groups");
     NSString *keychainGroup = [keychain isKindOfClass:NSArray.class] ? [keychain firstObject] : nil;
     NSString *push = IGTEntitlement(@"aps-environment");
-    NSString *version = [NSString stringWithFormat:@"GRx %s · Instagram %@ · iOS %@", IGG_VERSION,
+    NSString *version = [NSString stringWithFormat:@"GRx %s · Instagram %@ · iOS %@", GRX_VERSION,
                          NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"], UIDevice.currentDevice.systemVersion];
     return @[
         @{ @"title": @"Signing", @"items": @[

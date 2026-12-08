@@ -128,4 +128,4 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 
 // GRx page (Pages/About.mm, Links.xm): runs `go` after Face ID / passcode when Lock Settings is on.
 void IGTUnlockSettings(void (^go)(void));
-NSArray<NSDictionary *> *IGTShortcutsPage(void); // instagram://igg links
+NSArray<NSDictionary *> *IGTShortcutsPage(void); // instagram://grx links

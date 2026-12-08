@@ -7,7 +7,7 @@ Run every command from this folder (`/ssdy/rea/IGConfigTweak`).
 
 | Tool | What it does | Where it is |
 |---|---|---|
-| Theos | Compiles the tweak into `IGG.dylib` (no Mac or Xcode needed) | `~/theos`, with the iPhoneOS 16.5 SDK |
+| Theos | Compiles the tweak into `GRx.dylib` (no Mac or Xcode needed) | `~/theos`, with the iPhoneOS 16.5 SDK |
 | Python 3 | Runs the helper scripts in `tools/` | already installed |
 | `unzip`, `zip` | An IPA is just a zip file | already installed |
 | `llvm-otool` | Optional: shows what a binary loads | already installed |
@@ -28,10 +28,10 @@ version changes.
 
 ### 2. Build the tweak
 ```bash
-IGG_FONT_SERVER=https://igg.gokay.homes/<TOKEN> THEOS=~/theos make clean package FINALPACKAGE=1
+GRX_FONT_SERVER=https://igg.gokay.homes/<TOKEN> THEOS=~/theos make clean package FINALPACKAGE=1
 ```
-Output: `.theos/obj/IGG.dylib` (this is what goes into the IPA) and a `.deb` in `packages/`.
-`IGG_FONT_SERVER` (the server's token URL, see `igg-repo`) puts your server's fonts at the top of
+Output: `.theos/obj/GRx.dylib` (this is what goes into the IPA) and a `.deb` in `packages/`.
+`GRX_FONT_SERVER` (the server's token URL, see `igg-repo`) puts your server's fonts at the top of
 Settings › Get more fonts. Leave it out and that page shows Google Fonts only.
 
 ### 3. (New Instagram version only) Check the hooks still fit
@@ -43,12 +43,13 @@ feature will switch itself off until the hook is fixed.
 
 ### 4. Put the dylib into the IPA
 ```bash
-python3 -I tools/build_ipa.py DECRYPTED-Instagram.ipa .theos/obj/IGG.dylib dist/Instagram_458.0.0_IGG_0.7.6.ipa
+python3 -I tools/build_ipa.py DECRYPTED-Instagram.ipa .theos/obj/GRx.dylib dist/Instagram_458.0.0_IGG_0.7.6.ipa
 ```
-- What it does: unzips the IPA, copies `IGG.dylib` into `Payload/Instagram.app/Frameworks/`, adds one
+- What it does: unzips the IPA, copies `GRx.dylib` into `Payload/Instagram.app/Frameworks/`, adds one
   line to Instagram's main binary and to its notification extension telling them to load
-  `@rpath/IGG.dylib` at launch, then zips it again.
-- Name the output `Instagram_<instagram version>_IGG_<igg version>.ipa`. The server reads the versions
+  `@rpath/GRx.dylib` at launch, then zips it again.
+- Name the output `Instagram_<instagram version>_IGG_<GRx version>.ipa`. The `_IGG_` stays until the server
+  (`igg-repo`, which still matches `_IGG_`) is renamed too. The server reads the versions
   from the name.
 - Always start from a **clean** decrypted IPA, never from one of the `dist/` outputs. If the IPA you
   downloaded already has another tweak in it, remove that tweak with `--strip NAME`
@@ -57,7 +58,7 @@ python3 -I tools/build_ipa.py DECRYPTED-Instagram.ipa .theos/obj/IGG.dylib dist/
 
 Check that the IPA carries the dylib you just built (prints nothing if they're the same):
 ```bash
-unzip -p dist/Instagram_458.0.0_IGG_0.7.6.ipa Payload/Instagram.app/Frameworks/IGG.dylib | cmp - .theos/obj/IGG.dylib
+unzip -p dist/Instagram_458.0.0_IGG_0.7.6.ipa Payload/Instagram.app/Frameworks/GRx.dylib | cmp - .theos/obj/GRx.dylib
 ```
 
 ### 5. Upload it to the server

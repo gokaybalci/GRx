@@ -4,8 +4,8 @@
 // or a 3-finger long-press anywhere.
 #import "IGT.h"
 
-NSString *const IGTSettingsChangedNotification = @"IGGSettingsChanged";
-static NSString *const kPrefix = @"igg.";
+NSString *const IGTSettingsChangedNotification = @"GRxSettingsChanged";
+static NSString *const kPrefix = @"grx.";
 
 static NSString *IGTKey(NSString *key) { return [kPrefix stringByAppendingString:key]; }
 
@@ -285,7 +285,7 @@ static char kHeaderTapKey;
     name.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
     [name sizeToFit];
     UILabel *credit = [UILabel new];
-    credit.text = [NSString stringWithFormat:@"Version %s", IGG_VERSION];
+    credit.text = [NSString stringWithFormat:@"Version %s", GRX_VERSION];
     credit.textColor = kIGTDim;
     credit.font = [UIFont systemFontOfSize:14];
     credit.textAlignment = NSTextAlignmentCenter;
@@ -302,7 +302,7 @@ static char kHeaderTapKey;
     __weak UILabel *weakCredit = credit;
     target.block = ^(id g) {
         UILabel *c = weakCredit;
-        NSString *version = [NSString stringWithFormat:@"Version %s", IGG_VERSION];
+        NSString *version = [NSString stringWithFormat:@"Version %s", GRX_VERSION];
         if (![c.text isEqualToString:version]) return;
         [UIView transitionWithView:c duration:0.25 options:UIViewAnimationOptionTransitionCrossDissolve
                         animations:^{ c.text = @"by Gökay"; } completion:nil];
@@ -552,7 +552,7 @@ static char kWindowGestureKey;
 static void IGTShowLaunchBanner(UIWindow *window) {
     UILabel *banner = [UILabel new];
     banner.text = [NSString stringWithFormat:@"GRx %@ · %d hooks on, %d skipped · Tap for settings (or GRx on your profile)",
-                   @IGG_VERSION, gIGTHooksOn, gIGTHooksSkipped];
+                   @GRX_VERSION, gIGTHooksOn, gIGTHooksSkipped];
     banner.textColor = UIColor.whiteColor;
     banner.backgroundColor = [UIColor colorWithRed:0.35 green:0.2 blue:0.75 alpha:0.95];
     banner.textAlignment = NSTextAlignmentCenter;
@@ -598,7 +598,7 @@ static void IGTSetUpWindow(UIWindow *w) {
 }
 
 __attribute__((constructor)) static void IGTSettingsInit(void) {
-    if (IGTIsExtension()) { IGTLog(@"loaded, GRx %s", IGG_VERSION); return; }
+    if (IGTIsExtension()) { IGTLog(@"loaded, GRx %s", GRX_VERSION); return; }
     NSMutableDictionary *defaults = [NSMutableDictionary dictionary];
     IGTWalk(IGTRootPage(), nil, 0, ^(NSDictionary *item, NSString *page) {
         if (item[@"default"]) defaults[IGTKey(item[@"key"])] = item[@"default"];
@@ -607,5 +607,5 @@ __attribute__((constructor)) static void IGTSettingsInit(void) {
     [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil
                                                      queue:NSOperationQueue.mainQueue
                                                 usingBlock:^(NSNotification *n) { IGTSetUpWindow(n.object); }];
-    IGTLog(@"loaded, GRx %s, Instagram %@", IGG_VERSION, NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]);
+    IGTLog(@"loaded, GRx %s, Instagram %@", GRX_VERSION, NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"]);
 }

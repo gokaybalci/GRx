@@ -31,11 +31,11 @@ def main():
 
     info = plistlib.loads(subprocess.run(['unzip', '-p', args.ipa, 'Payload/*.app/Info.plist'],
                                          check=True, capture_output=True).stdout)
-    igg = read_control_version(os.path.join(os.path.dirname(__file__), '..', 'control'))
+    grx = read_control_version(os.path.join(os.path.dirname(__file__), '..', 'control'))
     ig = info['CFBundleShortVersionString']
     source = {
         'name': 'GRx',
-        'identifier': 'com.gokaybalci.igg.source',
+        'identifier': 'com.gokaybalci.grx.source',
         'apps': [{
             'name': 'Instagram (GRx)',
             'bundleIdentifier': info['CFBundleIdentifier'],
@@ -44,11 +44,11 @@ def main():
             'iconURL': args.icon,
             'versions': [{
                 # Feather compares this string: Instagram version + GRx version, so either bump updates.
-                'version': f'{ig}-igg{igg}',
+                'version': f'{ig}-grx{grx}',
                 'date': datetime.date.today().isoformat(),
                 'size': os.path.getsize(args.ipa),
                 'downloadURL': args.url,
-                'localizedDescription': f'Instagram {ig}, GRx {igg}',
+                'localizedDescription': f'Instagram {ig}, GRx {grx}',
                 'minOSVersion': info.get('MinimumOSVersion', '15.0'),
             }],
         }],

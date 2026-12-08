@@ -1,5 +1,7 @@
 # GRx
 
+![GRx settings on iPhone (mockup)](docs/screenshot.png)
+
 A personal Instagram tweak for sideloading (Feather). No jailbreak, no Substrate, no server: every
 feature has a switch in an in-app settings screen, stored on the device.
 Built against Instagram **457.0.0** (`com.burbn.instagram`).
@@ -31,7 +33,7 @@ deliberately not built (⛔).
 | `Messages.xm` | Hide call and Blend buttons, open web links in Safari |
 | `Tabs.xm` | Tab hiding, Home-tab long-press |
 | `Appearance.xm` | App font, pure black |
-| `Fonts.mm` | Fonts page: your server's fonts (`IGG_FONT_SERVER` at build time) and Google Fonts; downloads into Library/IGG-Fonts, registered with CoreText at launch |
+| `Fonts.mm` | Fonts page: your server's fonts (`GRX_FONT_SERVER` at build time) and Google Fonts; downloads into Library/GRx-Fonts, registered with CoreText at launch |
 | `ChatThemes.xm` | Chat theme recoloring |
 | `Downloader.mm` | Saves an `IGMedia` (every carousel item) to Photos |
 | `Follows.xm` | Unfollower tracker (passive scans of your own Followers/Following lists) and its report |
@@ -103,20 +105,20 @@ Theos at `~/theos` (the installer fetches the Linux toolchain and SDKs; no Xcode
 ```bash
 make package FINALPACKAGE=1
 ```
-Output: `.theos/obj/IGG.dylib` and a `.deb` in `packages/`. Check it doesn't link CydiaSubstrate
+Output: `.theos/obj/GRx.dylib` and a `.deb` in `packages/`. Check it doesn't link CydiaSubstrate
 (only its own install path should mention MobileSubstrate):
 ```bash
-llvm-otool -L .theos/obj/IGG.dylib
+llvm-otool -L .theos/obj/GRx.dylib
 ```
 
 ## Install and update with Feather
 
-Each GRx version is published under [Releases](https://github.com/gokaybalci/IGG/releases)
-(`IGG.dylib` and the `.deb`). The Instagram IPA is never published here.
+Each GRx version is published under [Releases](https://github.com/gokaybalci/GRx/releases)
+(`GRx.dylib` and the `.deb`). The Instagram IPA is never published here.
 
 1. Keep your own decrypted Instagram IPA in Feather's library.
-2. Download the latest `IGG.dylib` from Releases on the phone.
-3. In Feather, sign the Instagram IPA and add `IGG.dylib` under Tweaks, then install over the old one
+2. Download the latest `GRx.dylib` from Releases on the phone.
+3. In Feather, sign the Instagram IPA and add `GRx.dylib` under Tweaks, then install over the old one
    (same bundle ID keeps your login and settings).
 
 Publish a new version (after bumping `Version:` in `control`):
@@ -124,7 +126,7 @@ Publish a new version (after bumping `Version:` in `control`):
 make clean package FINALPACKAGE=1
 ```
 ```bash
-gh release create v$(grep -oP '^Version: \K.*' control) .theos/obj/IGG.dylib packages/*_$(grep -oP '^Version: \K.*' control)_*.deb --title "GRx $(grep -oP '^Version: \K.*' control)"
+gh release create v$(grep -oP '^Version: \K.*' control) .theos/obj/GRx.dylib packages/*_$(grep -oP '^Version: \K.*' control)_*.deb --title "GRx $(grep -oP '^Version: \K.*' control)"
 ```
 
 ## Check a new Instagram version
@@ -138,16 +140,16 @@ Lists every GRx hook as `ok`, `MISSING` (renamed or removed in that version: fin
 ## Build a Feather-ready IPA
 
 ```bash
-python3 -I tools/build_ipa.py Instagram-decrypted.ipa .theos/obj/IGG.dylib dist/Instagram_IGG.ipa
+python3 -I tools/build_ipa.py Instagram-decrypted.ipa .theos/obj/GRx.dylib dist/Instagram_GRx.ipa
 ```
-It copies `IGG.dylib` into `Frameworks/` and adds `LC_LOAD_DYLIB @rpath/IGG.dylib` to the main
+It copies `GRx.dylib` into `Frameworks/` and adds `LC_LOAD_DYLIB @rpath/GRx.dylib` to the main
 binary. If the input IPA already carries another tweak, add `--strip <name>` to remove that tweak's
 load commands, files, extensions, icons and URL schemes first. The output is unsigned; Feather signs it.
 
 ## Updates through a Feather source
 
 ```bash
-python3 -I tools/make_source.py dist/Instagram_IGG.ipa https://YOUR-HOST/SECRET-PATH/Instagram_IGG.ipa dist/source.json
+python3 -I tools/make_source.py dist/Instagram_GRx.ipa https://YOUR-HOST/SECRET-PATH/Instagram_GRx.ipa dist/source.json
 ```
 Upload the IPA and `source.json` to the same private place, then in Feather: Sources › Add, paste the
 `source.json` URL. Each new build (new Instagram or GRx version) changes the source's version string,
@@ -160,10 +162,10 @@ put them in a public GitHub repo.
 Use a **clean decrypted IPA**. Don't inject into an IPA that already has another tweak injected: its
 load commands stay behind and the tweaks conflict.
 
-- **Feather:** add `IGG.dylib` (or the `.deb`) under Tweaks in the signing options.
+- **Feather:** add `GRx.dylib` (or the `.deb`) under Tweaks in the signing options.
 - **cyan:**
   ```bash
-  cyan -i Instagram-457-clean.ipa -o Instagram-457-igg.ipa -f .theos/obj/IGG.dylib
+  cyan -i Instagram-457-clean.ipa -o Instagram-457-grx.ipa -f .theos/obj/GRx.dylib
   ```
 
 Feather checklist:

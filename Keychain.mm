@@ -11,7 +11,7 @@
 
 BOOL IGTKeychainFixOn(void) {
     // Read directly (not IGTFlag): keychain calls can come before settings register their defaults.
-    id v = [NSUserDefaults.standardUserDefaults objectForKey:@"igg.keychainFix"];
+    id v = [NSUserDefaults.standardUserDefaults objectForKey:@"grx.keychainFix"];
     return v ? [v boolValue] : YES;
 }
 

@@ -1,5 +1,5 @@
 // Fonts page: GRx's own fonts (igg-repo's server) and the Google Fonts catalog, by category. A tapped family
-// downloads into Library/IGG-Fonts; downloaded families are registered with CoreText at launch so App font can use them.
+// downloads into Library/GRx-Fonts; downloaded families are registered with CoreText at launch so App font can use them.
 #import "IGT.h"
 #import <CoreText/CoreText.h>
 
@@ -24,7 +24,7 @@ static NSString *IGTRegisterFontDir(NSURL *dir) {
 
 void IGTRegisterDownloadedFonts(void) {
     gDownloaded = [NSMutableDictionary dictionary];
-    NSURL *root = IGTLibraryURL(@"IGG-Fonts");
+    NSURL *root = IGTLibraryURL(@"GRx-Fonts");
     for (NSURL *dir in [NSFileManager.defaultManager contentsOfDirectoryAtURL:root includingPropertiesForKeys:nil options:0 error:nil]) {
         NSString *family = IGTRegisterFontDir(dir);
         if (family) gDownloaded[dir.lastPathComponent] = family;
@@ -64,7 +64,7 @@ static NSArray<NSDictionary *> *IGTPickFontFiles(NSArray<NSDictionary *> *refs) 
 }
 
 // GRx's own font server (igg-repo), with its token; set at build time. Empty: Google Fonts only.
-static NSString *IGTFontServer(void) { return @IGG_FONT_SERVER; }
+static NSString *IGTFontServer(void) { return @GRX_FONT_SERVER; }
 
 // Downloads every file into a temp folder and moves it into place only if all arrived.
 // refs: @[{filename, url}]; `finish` runs on the main queue with the registered family, or nil.
@@ -84,7 +84,7 @@ static void IGTDownloadFiles(NSString *family, NSArray<NSDictionary *> *refs, vo
         }] resume];
     }
     dispatch_group_notify(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSURL *root = IGTLibraryURL(@"IGG-Fonts"), *dir = [root URLByAppendingPathComponent:family];
+        NSURL *root = IGTLibraryURL(@"GRx-Fonts"), *dir = [root URLByAppendingPathComponent:family];
         [fm createDirectoryAtURL:root withIntermediateDirectories:YES attributes:nil error:nil];
         [fm removeItemAtURL:dir error:nil];
         BOOL moved = !failed && [fm moveItemAtURL:tmpDir toURL:dir error:nil];
@@ -171,7 +171,7 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
             });
         }] resume];
     NSURL *cache = [[NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject
-                    URLByAppendingPathComponent:@"IGG-google-fonts.json"];
+                    URLByAppendingPathComponent:@"GRx-google-fonts.json"];
     NSDate *modified = [NSFileManager.defaultManager attributesOfItemAtPath:cache.path error:nil].fileModificationDate;
     NSData *cached = modified && -modified.timeIntervalSinceNow < 7 * 86400 ? [NSData dataWithContentsOfURL:cache] : nil;
     if (cached && [self useCatalog:cached]) return;
@@ -259,7 +259,7 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
     if (!gDownloaded[family]) return nil;
     UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:@"Delete"
         handler:^(UIContextualAction *a, UIView *v, void (^complete)(BOOL)) {
-        NSURL *dir = [IGTLibraryURL(@"IGG-Fonts") URLByAppendingPathComponent:family];
+        NSURL *dir = [IGTLibraryURL(@"GRx-Fonts") URLByAppendingPathComponent:family];
         for (NSURL *file in [NSFileManager.defaultManager contentsOfDirectoryAtURL:dir includingPropertiesForKeys:nil options:0 error:nil])
             CTFontManagerUnregisterFontsForURL((__bridge CFURLRef)file, kCTFontManagerScopeProcess, NULL);
         [NSFileManager.defaultManager removeItemAtURL:dir error:nil];

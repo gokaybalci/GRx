@@ -13,10 +13,10 @@
     NSString *shared = IGTSharedAppGroup();
     if (url || !group.length || [group isEqualToString:shared] || !IGTKeychainFixOn()) return url;
     NSURL *library = [self URLsForDirectory:NSLibraryDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL *appOnly = [[library URLByAppendingPathComponent:@"IGG-AppGroups" isDirectory:YES]
+    NSURL *appOnly = [[library URLByAppendingPathComponent:@"GRx-AppGroups" isDirectory:YES]
                       URLByAppendingPathComponent:group isDirectory:YES];
     NSURL *base = shared ? %orig(shared) : nil;
-    NSURL *fallback = base ? [[base URLByAppendingPathComponent:@"IGG-AppGroups" isDirectory:YES]
+    NSURL *fallback = base ? [[base URLByAppendingPathComponent:@"GRx-AppGroups" isDirectory:YES]
                               URLByAppendingPathComponent:group isDirectory:YES] : appOnly;
     [self createDirectoryAtURL:fallback withIntermediateDirectories:YES attributes:nil error:nil];
     // Before 0.7.17 this lived in the app's own container; move it over (item by item, in case the
@@ -48,11 +48,11 @@
     @synchronized (logged) {
         if (![logged containsObject:suite]) { [logged addObject:suite]; IGTLog(@"app group defaults redirected (%@)", suite); }
     }
-    NSString *appOnly = [@"igg." stringByAppendingString:suite];
+    NSString *appOnly = [@"grx." stringByAppendingString:suite];
     if (!shared) return %orig(appOnly);
     // shortcut: every Instagram group suite shares one domain; split it if their keys ever collide.
     NSUserDefaults *d = %orig(shared);
-    NSString *migrated = [@"igg.migrated." stringByAppendingString:suite];
+    NSString *migrated = [@"grx.migrated." stringByAppendingString:suite];
     if (d && !IGTIsExtension() && ![d boolForKey:migrated]) { // copy what was kept app-only before 0.7.17
         NSDictionary *old = [NSUserDefaults.standardUserDefaults persistentDomainForName:appOnly];
         for (NSString *key in old) if (![d objectForKey:key]) [d setObject:old[key] forKey:key];

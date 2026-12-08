@@ -1,7 +1,7 @@
 // Unfollower tracker. Once a day, while Instagram is open, GRx loads your own Followers and Following
 // lists through Instagram's own list loader (your normal login, one page every few seconds), and
 // compares each complete list with the previous one. Lists over kIGTFollowLimit are skipped: loading
-// them would take too long and trip Instagram's rate limits. Data stays in Documents/IGG-follows.json.
+// them would take too long and trip Instagram's rate limits. Data stays in Documents/GRx-follows.json.
 #import "IGT.h"
 
 static const NSUInteger kIGTFollowLimit = 10000;
@@ -9,7 +9,7 @@ static NSMutableDictionary *gFollows; // main thread only
 
 static NSURL *IGTFollowsFile(void) {
     NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-    return [docs URLByAppendingPathComponent:@"IGG-follows.json"];
+    return [docs URLByAppendingPathComponent:@"GRx-follows.json"];
 }
 
 static NSMutableDictionary *IGTFollowsData(void) {
@@ -115,7 +115,7 @@ static id IGTFindUserSession(void) {
     s.scan = [NSMutableDictionary dictionary];
     NSString *path = [NSString stringWithFormat:@"/friendships/%@/%@/", pk, name.lowercaseString];
     s.source = [[objc_getClass("IGUserListNetworkDataSource") alloc] initWithUserSession:session fetchPath:path
-                                                               endpointLoggingIdentifier:@"igg_follow_tracker"];
+                                                               endpointLoggingIdentifier:@"grx_follow_tracker"];
     [s.source setDelegate:s];
     IGTLog(@"follow scan started: %@", name);
     [s.source fetchData];
@@ -165,10 +165,10 @@ static IGTFollowScanner *gScanner;
 void IGTRunFollowScan(BOOL manual) {
     if (gScanner || !IGTFlag(@"followTracker") || !objc_getClass("IGUserListNetworkDataSource")) return;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
-    NSDate *last = [d objectForKey:@"igg.followScanDone"], *tried = [d objectForKey:@"igg.followScanTried"];
+    NSDate *last = [d objectForKey:@"grx.followScanDone"], *tried = [d objectForKey:@"grx.followScanTried"];
     if (!manual && ((last && -last.timeIntervalSinceNow < 24 * 3600) || (tried && -tried.timeIntervalSinceNow < 3600))) return;
     id session = IGTFindUserSession();
-    NSString *pk = [IGTSafeValue(session, @"pk") description] ?: [d stringForKey:@"igg.myPK"];
+    NSString *pk = [IGTSafeValue(session, @"pk") description] ?: [d stringForKey:@"grx.myPK"];
     if (!session || !pk.length) { if (manual) IGTToast(@"Open your profile once, then try again"); return; }
     id me = IGTSafeValue(session, @"user");
     for (NSString *key in @[@"followerCount", @"followingCount"]) {
@@ -178,13 +178,13 @@ void IGTRunFollowScan(BOOL manual) {
             return;
         }
     }
-    [d setObject:NSDate.date forKey:@"igg.followScanTried"];
+    [d setObject:NSDate.date forKey:@"grx.followScanTried"];
     if (manual) IGTToast(@"Checking followers in the background…");
     gScanner = [IGTFollowScanner scanList:@"Followers" session:session pk:pk done:^(BOOL ok) {
         if (!ok) { gScanner = nil; if (manual) IGTToast(@"Follower check stopped. Try again later."); return; }
         gScanner = [IGTFollowScanner scanList:@"Following" session:session pk:pk done:^(BOOL ok2) {
             gScanner = nil;
-            if (ok2) [d setObject:NSDate.date forKey:@"igg.followScanDone"];
+            if (ok2) [d setObject:NSDate.date forKey:@"grx.followScanDone"];
             if (manual) IGTToast(ok2 ? @"Follower check done" : @"Follower check stopped. Try again later.");
         }];
     }];

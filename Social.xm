@@ -88,8 +88,8 @@ static void IGTLayoutProfilePill(UIView *header) {
     label.hidden = YES;
     id me = [profile respondsToSelector:@selector(user)] ? [profile performSelector:@selector(user)] : nil;
     NSString *myPK = [IGTSafeValue(me, @"pk") description];
-    if (myPK.length && ![myPK isEqualToString:[NSUserDefaults.standardUserDefaults stringForKey:@"igg.myPK"]])
-        [NSUserDefaults.standardUserDefaults setObject:myPK forKey:@"igg.myPK"];
+    if (myPK.length && ![myPK isEqualToString:[NSUserDefaults.standardUserDefaults stringForKey:@"grx.myPK"]])
+        [NSUserDefaults.standardUserDefaults setObject:myPK forKey:@"grx.myPK"];
     if (!pill) {
         pill = IGTPillButton(@"GRx settings", ^{ IGTOpenSettings(); });
         pill.tag = kProfileButtonTag;

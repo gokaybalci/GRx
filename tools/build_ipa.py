@@ -1,6 +1,6 @@
-"""Build a Feather-ready IPA: inject IGG.dylib into a decrypted Instagram IPA.
+"""Build a Feather-ready IPA: inject GRx.dylib into a decrypted Instagram IPA.
 
-usage: python3 -I tools/build_ipa.py IN.ipa IGG.dylib OUT.ipa [--strip NAME ...]
+usage: python3 -I tools/build_ipa.py IN.ipa GRx.dylib OUT.ipa [--strip NAME ...]
 
 GRx is loaded by the app and by its notification extension.
 
@@ -22,7 +22,7 @@ import tempfile
 MH_MAGIC_64 = 0xFEEDFACF
 LOAD_DYLIB_CMDS = {0xC, 0x80000018, 0x8000001F, 0x80000023}  # LOAD, WEAK, REEXPORT, LAZY
 LC_SEGMENT_64 = 0x19
-INJECT_PATH = '@rpath/IGG.dylib'  # Instagram's rpath includes @executable_path/Frameworks
+INJECT_PATH = '@rpath/GRx.dylib'  # Instagram's rpath includes @executable_path/Frameworks
 ICONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons')
 ICON_SUFFIXES = ('@2x', '@3x', '-iPad@2x', '-iPadPro@2x')  # same layout as Instagram's own alternates
 
@@ -131,7 +131,7 @@ def main():
     args = ap.parse_args()
     strip = re.compile('|'.join(map(re.escape, args.strip)), re.I) if args.strip else None
 
-    work = tempfile.mkdtemp(prefix='igg-ipa-')
+    work = tempfile.mkdtemp(prefix='grx-ipa-')
     try:
         subprocess.run(['unzip', '-q', os.path.abspath(args.ipa), '-d', work], check=True)
         apps = [d for d in os.listdir(os.path.join(work, 'Payload')) if d.endswith('.app')]
@@ -157,7 +157,7 @@ def main():
 
         replace_icons(app)
         os.makedirs(os.path.join(app, 'Frameworks'), exist_ok=True)
-        shutil.copy2(args.dylib, os.path.join(app, 'Frameworks', 'IGG.dylib'))
+        shutil.copy2(args.dylib, os.path.join(app, 'Frameworks', 'GRx.dylib'))
         for c in patch_macho(os.path.join(app, exe), strip, INJECT_PATH):
             print(exe + ':', c)
         # The notification extension needs GRx's storage fixes to read the login and show message text;

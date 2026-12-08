@@ -25,9 +25,9 @@ static void IGTAdvanceReel(UIView *view) {
 
 #pragma mark - Daily limit
 
-static NSString *const kLimitDayKey = @"igg.reelsLimit.day";
-static NSString *const kLimitCountKey = @"igg.reelsLimit.count";
-static NSString *const kLimitExtraKey = @"igg.reelsLimit.extra";
+static NSString *const kLimitDayKey = @"grx.reelsLimit.day";
+static NSString *const kLimitCountKey = @"grx.reelsLimit.count";
+static NSString *const kLimitExtraKey = @"grx.reelsLimit.extra";
 static const NSInteger kExtraReels = 10;
 static NSMutableSet *gCountedToday; // reel ids counted this launch, so scrolling back doesn't recount
 static BOOL gLimitAlertShowing;

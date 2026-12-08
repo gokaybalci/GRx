@@ -41,7 +41,7 @@ void IGTLogLine(NSString *line) {
     static NSDateFormatter *stamp;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        queue = dispatch_queue_create("igg.log", DISPATCH_QUEUE_SERIAL);
+        queue = dispatch_queue_create("grx.log", DISPATCH_QUEUE_SERIAL);
         stamp = [NSDateFormatter new];
         stamp.dateFormat = @"yyyy-MM-dd HH:mm:ss";
     });
