@@ -91,8 +91,7 @@ id IGTSafeValue(id obj, NSString *key); // KVC that returns nil instead of throw
 // Stories (Privacy.xm): mark the story most recently kept unseen as seen.
 void IGTMarkCurrentStorySeen(BOOL quiet);
 
-// Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items);
-// asks "Best quality" or "Smaller file" first when a video has more than one quality.
+// Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items), as the Downloads page says.
 void IGTDownloadMedia(id media);
 
 // Google Fonts (Fonts.mm): register downloaded families (call before reading appFont), and the browser screen.
@@ -125,3 +124,7 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// Downloads page (Downloader.mm, Follows.xm): the audio page's track via the share sheet; the logged-in IGUserSession.
+void IGTDownloadAudio(NSURL *url, NSString *title);
+id IGTFindUserSession(void);
