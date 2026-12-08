@@ -224,7 +224,9 @@ UIImage *IGTPillImage(void) {
     static UIImage *image;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(28, 28)];
+        UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat];
+        f.scale = 8; // stays sharp when drawn big (the settings header)
+        UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(28, 28) format:f];
         image = [[r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
             CGContextRef c = ctx.CGContext;
             CGContextTranslateCTM(c, 14, 14);

@@ -95,7 +95,11 @@ void IGTExportSettings(UIViewController *from) {
         id v = it[@"default"] ? [NSUserDefaults.standardUserDefaults objectForKey:IGTKey(it[@"key"])] : nil;
         if (v) settings[it[@"key"]] = v;
     });
-    NSURL *url = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:@"IGG-settings.plist"];
+    NSDateFormatter *stamp = [NSDateFormatter new];
+    stamp.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    stamp.dateFormat = @"yyyy-MM-dd HH.mm"; // sorts by date in Files; no ":" (not allowed in file names)
+    NSString *name = [NSString stringWithFormat:@"IGG-settings %@.plist", [stamp stringFromDate:NSDate.date]];
+    NSURL *url = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:name];
     NSError *err;
     NSData *data = [NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListXMLFormat_v1_0 options:0 error:&err];
     if (![data writeToURL:url options:NSDataWritingAtomic error:&err]) { IGTToast(err.localizedDescription); return; }
@@ -177,6 +181,29 @@ static UIBarButtonItem *IGTCircleButton(NSString *symbol, id target, SEL action)
     return [[UIBarButtonItem alloc] initWithCustomView:b];
 }
 
+// A row icon as a blocky tile: the filled symbol (when there is one) on a rounded gray square.
+static UIImage *IGTIconTile(NSString *name, UIColor *tint) {
+    static NSCache *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSCache new]; });
+    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@", name, tint];
+    UIImage *tile = [cache objectForKey:cacheKey];
+    if (tile) return tile;
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold];
+    UIImage *glyph = [UIImage systemImageNamed:[name stringByAppendingString:@".fill"] withConfiguration:cfg]
+        ?: [UIImage systemImageNamed:name withConfiguration:cfg];
+    glyph = [glyph imageWithTintColor:tint renderingMode:UIImageRenderingModeAlwaysOriginal];
+    CGSize size = CGSizeMake(32, 32);
+    tile = [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [IGTRGB(0x343940) setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, size} cornerRadius:8] fill];
+        CGSize g = glyph.size;
+        [glyph drawInRect:CGRectMake((size.width - g.width) / 2, (size.height - g.height) / 2, g.width, g.height)];
+    }];
+    [cache setObject:tile forKey:cacheKey];
+    return tile;
+}
+
 static UILabel *IGTSectionLabel(NSString *text, BOOL header) {
     UILabel *l = [UILabel new];
     l.text = text;
@@ -213,6 +240,8 @@ static NSArray<NSDictionary *> *IGTChoicePage(NSDictionary *item) {
 @property (nonatomic, copy) NSString *query;                    // main menu search
 @end
 
+static char kHeaderTapKey;
+
 @implementation IGTPageController
 - (BOOL)isRoot { return self.navigationController.viewControllers.firstObject == self; }
 
@@ -244,18 +273,48 @@ static NSArray<NSDictionary *> *IGTChoicePage(NSDictionary *item) {
 - (void)back { [self.navigationController popViewControllerAnimated:YES]; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self reload]; }
 
+// IGG's pill and name; a double tap shows who made it, then fades away.
 - (void)addLogo {
-    UIImage *icon = IGTAppIconImage(IGTString(@"appIcon")) ?: IGTAppIconImage(@"");
-    if (!icon) return;
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 120)];
-    UIImageView *iv = [[UIImageView alloc] initWithImage:icon];
-    iv.frame = CGRectMake(0, 16, 76, 76);
-    iv.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
-    iv.layer.cornerRadius = 18;
-    iv.layer.cornerCurve = kCACornerCurveContinuous;
-    iv.clipsToBounds = YES;
-    [header addSubview:iv];
-    iv.center = CGPointMake(self.view.bounds.size.width / 2, iv.center.y);
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 150)];
+    UIImageView *pill = [[UIImageView alloc] initWithImage:IGTPillImage()];
+    pill.tintColor = UIColor.whiteColor;
+    pill.frame = CGRectMake(0, 14, 64, 64);
+    UILabel *name = [UILabel new];
+    name.text = @"IGG";
+    name.textColor = UIColor.whiteColor;
+    name.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
+    [name sizeToFit];
+    UILabel *credit = [UILabel new];
+    credit.text = [NSString stringWithFormat:@"Version %s", IGG_VERSION];
+    credit.textColor = kIGTDim;
+    credit.font = [UIFont systemFontOfSize:14];
+    credit.textAlignment = NSTextAlignmentCenter;
+    credit.frame = CGRectMake(0, 0, 200, 20);
+    CGFloat mid = self.view.bounds.size.width / 2;
+    pill.center = CGPointMake(mid, pill.center.y);
+    name.center = CGPointMake(mid, 98);
+    credit.center = CGPointMake(mid, 126);
+    for (UIView *v in @[pill, name, credit]) {
+        v.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
+        [header addSubview:v];
+    }
+    IGTBlockTarget *target = [IGTBlockTarget new];
+    __weak UILabel *weakCredit = credit;
+    target.block = ^(id g) {
+        UILabel *c = weakCredit;
+        NSString *version = [NSString stringWithFormat:@"Version %s", IGG_VERSION];
+        if (![c.text isEqualToString:version]) return;
+        [UIView transitionWithView:c duration:0.25 options:UIViewAnimationOptionTransitionCrossDissolve
+                        animations:^{ c.text = @"by Gökay"; } completion:nil];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [UIView transitionWithView:c duration:0.4 options:UIViewAnimationOptionTransitionCrossDissolve
+                            animations:^{ c.text = version; } completion:nil];
+        });
+    };
+    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
+    tap.numberOfTapsRequired = 2;
+    [header addGestureRecognizer:tap];
+    objc_setAssociatedObject(header, &kHeaderTapKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     self.tableView.tableHeaderView = header;
 }
 
@@ -383,10 +442,9 @@ static NSArray<NSDictionary *> *IGTChoicePage(NSDictionary *item) {
     c.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(13, 18, 13, 8);
     NSString *icon = info ? @"info.circle" : item[@"icon"];
     if (icon) {
-        c.image = [UIImage systemImageNamed:icon withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20]];
-        c.imageProperties.tintColor = info ? kIGTDim : UIColor.whiteColor;
-        c.imageProperties.reservedLayoutSize = CGSizeMake(28, 28);
-        c.imageToTextPadding = 18;
+        c.image = IGTIconTile(icon, info ? kIGTDim : UIColor.whiteColor);
+        c.imageProperties.reservedLayoutSize = CGSizeMake(32, 32);
+        c.imageToTextPadding = 16;
     } else if (item[@"image"]) {
         c.image = item[@"image"];
         c.imageProperties.maximumSize = CGSizeMake(40, 40);
