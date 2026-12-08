@@ -220,20 +220,54 @@ static CGPoint IGTLayoutActionButton(UIView *header, CGPoint anchor) {
     return CGPointMake(button.frame.origin.x, anchor.y);
 }
 
+// The label showing the profile's full name (right of the avatar), or nil.
+static UILabel *IGTFullNameLabel(UIViewController *profile) {
+    id user = [profile respondsToSelector:@selector(user)] ? [profile performSelector:@selector(user)] : nil;
+    NSString *name = IGTUserText(user, @"fullName");
+    if (!name.length || !profile.isViewLoaded) return nil;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:profile.view];
+    while (queue.count) {
+        UIView *v = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        if (v.hidden) continue;
+        if ([v isKindOfClass:UILabel.class] && [((UILabel *)v).text isEqualToString:name] && v.tag != kFollowLabelTag) return (UILabel *)v;
+        [queue addObjectsFromArray:v.subviews];
+    }
+    return nil;
+}
+
+// Someone else's profile: follow label and action button on the full-name line, where there's room. Instagram's
+// header buttons leave none next to a long username. NO when there's no full-name line to use.
+static BOOL IGTLayoutNameLine(UIViewController *profile) {
+    UILabel *name = IGTFullNameLabel(profile);
+    UIView *line = name.superview;
+    if (!line) return NO;
+    CGFloat textWidth = MIN([name sizeThatFits:CGSizeMake(CGFLOAT_MAX, name.bounds.size.height)].width, name.bounds.size.width);
+    CGFloat x = CGRectGetMinX(name.frame) + textWidth + 8, midY = CGRectGetMidY(name.frame);
+    IGTLayoutFollowLabel(line, profile, CGPointZero);
+    IGTLayoutActionButton(line, CGPointZero);
+    UIView *label = [line viewWithTag:kFollowLabelTag], *action = [line viewWithTag:kActionButtonTag];
+    if (label && !label.hidden) { label.center = CGPointMake(x + label.bounds.size.width / 2, midY); x += label.bounds.size.width + 2; }
+    if (action && !action.hidden) action.center = CGPointMake(x + 18, midY);
+    return YES;
+}
+
 // Your own profile (root of the Profile tab): settings pill, and remember your account id for the tracker.
-// Anyone else's profile: the follow label in the same spot. Both get the action button closest to Instagram's buttons.
+// Anyone else's profile: the follow label and action button on the full-name line (in the header if there's none).
 static void IGTLayoutProfilePill(UIView *header) {
     UIViewController *profile = IGTProfileController(header);
     UIButton *pill = (UIButton *)[header viewWithTag:kProfileButtonTag];
     UIView *label = [header viewWithTag:kFollowLabelTag], *action = [header viewWithTag:kActionButtonTag];
     if (!profile) { pill.hidden = YES; label.hidden = YES; action.hidden = YES; return; }
-    CGPoint anchor = IGTTrailingAnchor(header, @[(id)pill ?: (id)NSNull.null, (id)label ?: (id)NSNull.null, (id)action ?: (id)NSNull.null]);
-    anchor = IGTLayoutActionButton(header, anchor);
     if (profile.navigationController.viewControllers.firstObject != profile) {
         pill.hidden = YES;
-        IGTLayoutFollowLabel(header, profile, anchor);
+        if (IGTLayoutNameLine(profile)) { label.hidden = YES; action.hidden = YES; return; }
+        CGPoint anchor = IGTTrailingAnchor(header, @[(id)pill ?: (id)NSNull.null, (id)label ?: (id)NSNull.null, (id)action ?: (id)NSNull.null]);
+        IGTLayoutFollowLabel(header, profile, IGTLayoutActionButton(header, anchor));
         return;
     }
+    CGPoint anchor = IGTTrailingAnchor(header, @[(id)pill ?: (id)NSNull.null, (id)label ?: (id)NSNull.null, (id)action ?: (id)NSNull.null]);
+    anchor = IGTLayoutActionButton(header, anchor);
     label.hidden = YES;
     id me = [profile respondsToSelector:@selector(user)] ? [profile performSelector:@selector(user)] : nil;
     NSString *myPK = [IGTSafeValue(me, @"pk") description];
