@@ -1,5 +1,5 @@
 // Stories Archive. When Instagram shows one of your own stories, GRx saves it (date and a thumbnail) and
-// loads its viewers through Instagram's own user-list loader (your normal login, like the follower tracker).
+// loads its viewers from Instagram's web API as your logged-in account, the way Sparkle reads the list.
 // On launch it refreshes stories that just expired, before Instagram hides viewers at 48 hours.
 // Viewer lists only grow: people Instagram stops listing stay saved. Data stays in Documents/GRx-stories.
 #import "IGT.h"
@@ -35,24 +35,8 @@ static NSDictionary *IGTStarred(void) { // pk → username
 
 #pragma mark - Loading viewers
 
-@interface IGTUserListSource : NSObject
-- (instancetype)initWithUserSession:(id)session fetchPath:(NSString *)path endpointLoggingIdentifier:(NSString *)ident;
-- (void)setDelegate:(id)delegate;
-- (void)fetchData;
-- (void)fetchMoreData;
-- (NSArray *)allResults;
-- (BOOL)moreUsersAvailable;
-@end
-
-@interface IGTViewerFetcher : NSObject
-@property (nonatomic, strong) IGTUserListSource *source;
-@property (nonatomic, copy) NSString *mediaId;
-@property (nonatomic, strong) NSMutableArray *viewers;
-@property (nonatomic) BOOL running;
-@end
-
 static NSMutableArray<NSString *> *gQueue;
-static IGTViewerFetcher *gFetcher;
+static NSString *gFetching; // mediaId being loaded, main thread only
 static void IGTFetchNext(void);
 
 static void IGTCommitViewers(NSString *mediaId, NSArray *fresh) {
@@ -76,66 +60,64 @@ static void IGTCommitViewers(NSString *mediaId, NSArray *fresh) {
     if (names.count) IGTToast([NSString stringWithFormat:@"%@ viewed your story", [names componentsJoinedByString:@", "]]);
 }
 
-@implementation IGTViewerFetcher
-- (void)finish:(BOOL)ok {
-    if (!self.running) return;
-    self.running = NO;
-    [self.source setDelegate:nil];
-    if (ok) IGTCommitViewers(self.mediaId, self.viewers);
-    else IGTLog(@"story viewers stopped: %@ (%lu loaded)", self.mediaId, (unsigned long)self.viewers.count);
-    gFetcher = nil;
+static NSString *IGTJSONText(id v) {
+    if ([v isKindOfClass:NSString.class]) return v;
+    if ([v isKindOfClass:NSNumber.class]) return [v stringValue];
+    return nil;
+}
+
+static void IGTFinishFetch(NSString *mediaId, NSArray *viewers, NSString *failure) {
+    if (failure) IGTLog(@"story viewers stopped: %@ (%@, %lu loaded)", mediaId, failure, (unsigned long)viewers.count);
+    else IGTCommitViewers(mediaId, viewers);
+    gFetching = nil;
     IGTFetchNext();
 }
 
-- (void)dataSourceDidFinishLoading:(id)source {
-    NSMutableArray *list = [NSMutableArray array];
-    for (id o in [self.source allResults]) {
-        id user = IGTSafeValue(o, @"pk") ? o : IGTSafeValue(o, @"user");
-        NSString *pk = [IGTSafeValue(user, @"pk") description];
-        id username = IGTSafeValue(user, @"username"), name = IGTSafeValue(user, @"fullName");
-        if (pk.length && [username isKindOfClass:NSString.class])
-            [list addObject:@[pk, username, [name isKindOfClass:NSString.class] ? name : @""]];
-    }
-    self.viewers = list;
-    if (![self.source moreUsersAvailable] || list.count > 5000) return [self finish:YES];
-    // A page every couple of seconds, like a person scrolling the list.
-    double delay = 1.5 + arc4random_uniform(1500) / 1000.0;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (self.running) [self.source fetchMoreData];
-    });
+// One page of the viewers list, read the way Sparkle (458) reads it: "viewers" (older answers: "users"), each
+// either a user or wrapping one in "user"; pk / pk_id / id. Instagram's own user-list loader only reads "users",
+// so in 458 it found nobody.
+static void IGTFetchViewersPage(NSString *mediaId, NSString *maxId, NSMutableArray *viewers) {
+    NSString *path = [NSString stringWithFormat:@"media/%@/list_reel_media_viewer/?story_has_interactive_stickers=false", mediaId];
+    if (maxId) path = [path stringByAppendingFormat:@"&max_id=%@",
+                          [maxId stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet]];
+    NSURLRequest *req = IGTWebAPIRequest(path);
+    if (!req) return IGTFinishFetch(mediaId, viewers, @"signed out");
+    [[IGTWebAPISession() dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+        NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        NSInteger status = [resp isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse *)resp).statusCode : 0;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (![json isKindOfClass:NSDictionary.class] || status != 200)
+                return IGTFinishFetch(mediaId, viewers, [NSString stringWithFormat:@"HTTP %ld", (long)status]);
+            id list = json[@"viewers"] ?: json[@"users"];
+            for (id entry in [list isKindOfClass:NSArray.class] ? list : @[]) {
+                id user = [entry isKindOfClass:NSDictionary.class] && [entry[@"user"] isKindOfClass:NSDictionary.class] ? entry[@"user"] : entry;
+                if (![user isKindOfClass:NSDictionary.class]) continue;
+                NSString *pk = IGTJSONText(user[@"pk"]) ?: IGTJSONText(user[@"pk_id"]) ?: IGTJSONText(user[@"id"]);
+                NSString *username = IGTJSONText(user[@"username"]), *name = IGTJSONText(user[@"full_name"]);
+                if (pk.length && username.length) [viewers addObject:@[pk, username, name ?: @""]];
+            }
+            NSString *next = IGTJSONText(json[@"next_max_id"]);
+            BOOL more = next.length && (!json[@"more_available"] || [json[@"more_available"] boolValue]);
+            if (!more || viewers.count > 5000) return IGTFinishFetch(mediaId, viewers, nil);
+            // A page every couple of seconds, like a person scrolling the list.
+            double delay = 1.5 + arc4random_uniform(1500) / 1000.0;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                IGTFetchViewersPage(mediaId, next, viewers);
+            });
+        });
+    }] resume];
 }
-- (void)dataSourceDidFailLoad:(id)source { [self finish:NO]; }
-- (void)dataSourceDidStartLoading:(id)source {}
-- (void)dataSourceDidReceiveNetworkResponse:(id)source {}
-- (NSMethodSignature *)methodSignatureForSelector:(SEL)sel {
-    return [super methodSignatureForSelector:sel] ?: [NSMethodSignature signatureWithObjCTypes:"v@:@@@"];
-}
-- (void)forwardInvocation:(NSInvocation *)inv {}
-@end
 
 static void IGTFetchNext(void) {
-    if (gFetcher || !gQueue.count) return;
-    id session = IGTFindUserSession();
-    Class cls = objc_getClass("IGUserListNetworkDataSource");
-    if (!session || ![cls instancesRespondToSelector:@selector(initWithUserSession:fetchPath:endpointLoggingIdentifier:)]) return;
-    NSString *mediaId = gQueue.firstObject;
+    if (gFetching || !gQueue.count) return;
+    gFetching = gQueue.firstObject;
     [gQueue removeObjectAtIndex:0];
-    IGTViewerFetcher *f = [IGTViewerFetcher new];
-    f.mediaId = mediaId;
-    f.running = YES;
-    f.viewers = [NSMutableArray array];
-    NSString *path = [NSString stringWithFormat:@"/media/%@/list_reel_media_viewer/", mediaId];
-    f.source = [[cls alloc] initWithUserSession:session fetchPath:path endpointLoggingIdentifier:@"grx_story_archive"];
-    [f.source setDelegate:f];
-    gFetcher = f;
-    [f.source fetchData];
-    // If Instagram never answers, give up so the queue keeps moving.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(120 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [f finish:NO]; });
+    IGTFetchViewersPage(gFetching, nil, [NSMutableArray array]);
 }
 
 static void IGTQueueViewers(NSString *mediaId) {
     if (!gQueue) gQueue = [NSMutableArray array];
-    if ([gFetcher.mediaId isEqualToString:mediaId] || [gQueue containsObject:mediaId]) return;
+    if ([gFetching isEqualToString:mediaId] || [gQueue containsObject:mediaId]) return;
     [gQueue addObject:mediaId];
     IGTFetchNext();
 }

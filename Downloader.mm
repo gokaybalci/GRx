@@ -82,6 +82,28 @@ static NSString *IGTSessionCookie(void) {
     return [NSString stringWithFormat:@"sessionid=%@; ds_user_id=%@", auth[@"sessionid"], auth[@"ds_user_id"] ?: @""];
 }
 
+// A GET to Instagram's web API (www.instagram.com/api/v1/<path>) as the logged-in account, or nil when signed out.
+NSURLRequest *IGTWebAPIRequest(NSString *path) {
+    NSString *cookie = IGTSessionCookie();
+    if (!cookie) return nil;
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:
+        [@"https://www.instagram.com/api/v1/" stringByAppendingString:path]]];
+    req.timeoutInterval = 8;
+    [req setValue:cookie forHTTPHeaderField:@"Cookie"];
+    [req setValue:@"936619743392459" forHTTPHeaderField:@"X-IG-App-ID"]; // instagram.com's web app
+    [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+        forHTTPHeaderField:@"User-Agent"];
+    return req;
+}
+
+// Ephemeral: keeps the web cookie out of Instagram's own storage.
+NSURLSession *IGTWebAPISession(void) {
+    static NSURLSession *session;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration]; });
+    return session;
+}
+
 // Widest image_versions2 candidate of a media item from the web API.
 static NSURL *IGTBestCandidate(NSDictionary *item) {
     NSArray *candidates = [item isKindOfClass:NSDictionary.class] ? item[@"image_versions2"][@"candidates"] : nil;
@@ -94,24 +116,16 @@ static NSURL *IGTBestCandidate(NSDictionary *item) {
 // Swaps photo URLs for the originals from Instagram's web API (one request per post). Any failure keeps
 // the app's URLs, so a download never fails because of this.
 static void IGTOriginalPhotos(id media, NSArray<NSDictionary *> *targets, void (^done)(NSArray<NSDictionary *> *)) {
-    NSString *pk = IGTMediaPk(media), *cookie = nil;
+    NSString *pk = IGTMediaPk(media);
     BOOL hasPhoto = [[targets valueForKey:@"video"] containsObject:@NO];
-    if (!IGTFlag(@"originalPhotos") || !hasPhoto || !pk || !(cookie = IGTSessionCookie())) {
+    NSURLRequest *req = IGTFlag(@"originalPhotos") && hasPhoto && pk
+        ? IGTWebAPIRequest([NSString stringWithFormat:@"media/%@/info/", [pk componentsSeparatedByString:@"_"].firstObject]) : nil;
+    if (!req) {
         if (IGTFlag(@"originalPhotos") && hasPhoto) IGTLog(@"original photos: no pk (%@) or session cookie", pk);
         done(targets);
         return;
     }
-    NSString *mediaID = [pk componentsSeparatedByString:@"_"].firstObject;
-    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:
-        [NSString stringWithFormat:@"https://www.instagram.com/api/v1/media/%@/info/", mediaID]]];
-    req.timeoutInterval = 8;
-    [req setValue:cookie forHTTPHeaderField:@"Cookie"];
-    [req setValue:@"936619743392459" forHTTPHeaderField:@"X-IG-App-ID"]; // instagram.com's web app
-    [req setValue:@"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
-        forHTTPHeaderField:@"User-Agent"];
-    static NSURLSession *session; // ephemeral: keeps the web cookie out of Instagram's own storage
-    if (!session) session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
-    [[session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+    [[IGTWebAPISession() dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
         NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSArray *list = [json isKindOfClass:NSDictionary.class] ? json[@"items"] : nil;
         NSDictionary *post = [list isKindOfClass:NSArray.class] ? list.firstObject : nil;
