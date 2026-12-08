@@ -73,8 +73,10 @@ static NSString *IGTText(id v) {
 static __weak IGStoryViewerItemSeenReporter *gPendingReporter;
 static __weak id gPendingReportItem, gPendingReportSection;
 static BOOL gBypassSeenBlock;
-// Owners (pk) whose story was held back this launch; the tray moves them back (Remember Watched Stories off).
+// Owners (pk) whose story was held back this launch; the tray moves them back, ring kept.
 static NSMutableSet<NSString *> *gWatchedOwners;
+
+static void IGTRememberStoryLocally(id media, NSString *reelPK);
 
 void IGTMarkCurrentStorySeen(BOOL quiet) {
     IGStoryViewerItemSeenReporter *reporter = gPendingReporter;
@@ -88,6 +90,11 @@ void IGTMarkCurrentStorySeen(BOOL quiet) {
     [reporter reportSeenItem:item sectionController:gPendingReportSection];
     gBypassSeenBlock = NO;
     gPendingReporter = nil;
+    // Grey ring at once; Instagram's own state only catches up on the next tray refresh.
+    id media = [item isKindOfClass:objc_getClass("IGMedia")] ? item : IGTGet(item, @selector(media));
+    NSString *pk = IGTText(IGTSafeValue(IGTSafeValue(media, @"user"), @"pk"));
+    IGTRememberStoryLocally(media, pk);
+    if (pk) [gWatchedOwners removeObject:pk];
     IGTLog(@"mark seen: reported");
     if (!quiet) IGTToast(@"Marked seen");
 }
@@ -119,8 +126,7 @@ static BOOL IGTHoldStorySeen(id media) {
     if (username && IGTPrivacyList(@"storyAlwaysSeen")[username]) return NO;
     static BOOL logged;
     if (!logged) { logged = YES; IGTLog(@"story seen held back (first this launch)"); }
-    if (IGTFlag(@"rememberWatchedStories")) IGTRememberStoryLocally(media, pk);
-    else if (pk) [gWatchedOwners ?: (gWatchedOwners = [NSMutableSet set]) addObject:pk];
+    if (pk) [gWatchedOwners ?: (gWatchedOwners = [NSMutableSet set]) addObject:pk];
     return YES;
 }
 
@@ -141,7 +147,7 @@ static BOOL IGTHoldStorySeen(id media) {
 %hook IGMainStoryTrayDataSource
 - (id)allItemsForTrayUsingCachedValue:(BOOL)cached {
     NSArray *items = %orig;
-    if (!gWatchedOwners.count || ![items isKindOfClass:NSArray.class] || !IGTFlag(@"noStorySeen") || IGTFlag(@"rememberWatchedStories")) return items;
+    if (!gWatchedOwners.count || ![items isKindOfClass:NSArray.class] || !IGTFlag(@"noStorySeen")) return items;
     NSMutableArray *rest = [NSMutableArray array], *watched = [NSMutableArray array];
     for (id it in items) {
         BOOL seen = IGTGetBool(it, @selector(isReelSeen));

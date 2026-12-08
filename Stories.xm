@@ -239,8 +239,7 @@ static BOOL IGTHasAnswered(id value) {
 
 static NSUInteger gOverlayGeneration;
 
-static void IGTUpdateStoryOverlay(UIViewController *vc, id media) {
-    UIView *root = vc.view;
+static void IGTUpdateStoryOverlay(UIView *root, id media) {
     [[root viewWithTag:kOverlayTag] removeFromSuperview];
     gOverlayGeneration++;
     if (!media) return;
@@ -285,8 +284,8 @@ static void IGTUpdateStoryOverlay(UIViewController *vc, id media) {
     if (overlay.subviews.count) [root addSubview:overlay];
 }
 
-static void IGTUpdateStory(UIViewController *vc, id media) {
-    UIView *root = vc.view;
+// root: the story overlay; the buttons go on it, as Sparkle's do, so they show whichever controller holds it.
+static void IGTUpdateStory(UIViewController *vc, UIView *root, id media) {
     UIStackView *stack = (UIStackView *)[root viewWithTag:kStoryButtonsTag];
     if (!stack) {
         __weak UIViewController *weakVC = vc;
@@ -326,21 +325,15 @@ static void IGTUpdateStory(UIViewController *vc, id media) {
     IGTUpdateMentionsButton(mentions, media);
     for (UIButton *b in @[action, eye, mentions]) IGTApplyButtonLook(b);
 
-    IGTUpdateStoryOverlay(vc, media);
+    IGTUpdateStoryOverlay(root, media);
     [root bringSubviewToFront:stack];
 }
 
 %group StoryViewer
 %hook IGStoryViewerViewController
-- (void)viewDidAppear:(BOOL)animated {
-    %orig;
-    IGTUpdateStory(self, IGTCurrentStoryMedia(self));
-}
-
 - (void)updateFocusedModelItem:(id)item {
     %orig;
     id media = IGTStoryMedia(item);
-    if ([self isViewLoaded]) IGTUpdateStory(self, media);
     if (!IGTHideAds(@"hideStoryAds")) return;
     // 458 focuses a whole reel (IGStoryViewerViewModel), not a story: check the story on screen, and the reel's
     // items. Only a reel made of ads counts, so a friend's reel with one ad slotted in isn't skipped whole.
@@ -365,26 +358,40 @@ static void IGTUpdateStory(UIViewController *vc, id media) {
 #pragma mark - Story overlay
 
 // 458 doesn't always call viewDidAppear/updateFocusedModelItem when stories open from the tray, so (like Sparkle)
-// GRx refreshes from the story overlay's layout, which runs for every story shown.
+// GRx's story buttons and archive run from the story overlay's layout, which runs for every story shown.
 static __weak UIViewController *gActiveViewer;
 static char kShownMediaKey;
 
 UIViewController *IGTActiveStoryViewer(void) { return gActiveViewer; }
 
+// Sparkle's lookup: up the responder chain; else from the nearest controller up its parents, then up whoever presented it
+// (from the tray the overlay can sit in a controller the viewer presented, not inside the viewer).
+static UIViewController *IGTViewerForOverlay(UIView *overlay) {
+    Class viewer = objc_getClass("IGStoryViewerViewController");
+    UIViewController *nearest = nil;
+    for (UIResponder *r = overlay; r; r = r.nextResponder) {
+        if ([r isKindOfClass:viewer]) return (UIViewController *)r;
+        if (!nearest && [r isKindOfClass:UIViewController.class]) nearest = (UIViewController *)r;
+    }
+    for (UIViewController *vc = nearest; vc; vc = vc.parentViewController) if ([vc isKindOfClass:viewer]) return vc;
+    for (UIViewController *vc = nearest.presentingViewController; vc; vc = vc.presentingViewController) if ([vc isKindOfClass:viewer]) return vc;
+    static BOOL logged;
+    if (!logged) { logged = YES; IGTLog(@"story overlay: no viewer (nearest %@, presented by %@)", nearest.class, nearest.presentingViewController.class); }
+    return nil;
+}
+
 %group StoryOverlay
 %hook IGStoryFullscreenOverlayView
 - (void)layoutSubviews {
     %orig;
-    UIResponder *r = self;
-    Class viewer = objc_getClass("IGStoryViewerViewController");
-    while (r && ![r isKindOfClass:viewer]) r = r.nextResponder;
-    UIViewController *vc = (UIViewController *)r;
+    UIViewController *vc = IGTViewerForOverlay(self);
     if (!vc) return;
     gActiveViewer = vc;
     id media = IGTCurrentStoryMedia(vc);
-    if (media == objc_getAssociatedObject(vc, &kShownMediaKey) && [vc.view viewWithTag:kStoryButtonsTag]) return;
-    objc_setAssociatedObject(vc, &kShownMediaKey, media, OBJC_ASSOCIATION_ASSIGN); // only compared, never used
-    IGTUpdateStory(vc, media);
+    UIView *stack = [self viewWithTag:kStoryButtonsTag];
+    if (stack && media == objc_getAssociatedObject(self, &kShownMediaKey)) { [self bringSubviewToFront:stack]; return; }
+    objc_setAssociatedObject(self, &kShownMediaKey, media, OBJC_ASSOCIATION_ASSIGN); // only compared, never used
+    IGTUpdateStory(vc, self, media);
     IGTArchiveReel(vc);
 }
 %end
@@ -660,8 +667,7 @@ static void IGTAddColorButton(UIViewController *vc, BOOL gradients, void (^apply
 %ctor {
     if (IGTIsExtension()) return;
     Class viewer = objc_getClass("IGStoryViewerViewController");
-    if (IGTCanHook(viewer, @selector(viewDidAppear:), @"story buttons")
-        && IGTCanHook(viewer, @selector(updateFocusedModelItem:), @"story ads")
+    if (IGTCanHook(viewer, @selector(updateFocusedModelItem:), @"story ads")
         && IGTCanHook(viewer, @selector(advancePastLastItemWithNavigationAction:), @"story ads")) %init(StoryViewer);
 
     if (IGTCanHook(objc_getClass("IGStoryFullscreenOverlayView"), @selector(layoutSubviews), @"story overlay")) %init(StoryOverlay);

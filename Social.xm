@@ -459,6 +459,24 @@ static void IGTMarkThreadsButton(id nav) {
 }
 %end
 
+// What Sparkle (458) matches: the button, or a view inside it, is "profile-app-switch-button" / "Switch to Threads".
+static BOOL IGTIsThreadsSwitch(UIView *view) {
+    if (!view) return NO;
+    if ([view.accessibilityIdentifier isEqualToString:@"profile-app-switch-button"]
+        || [view.accessibilityLabel rangeOfString:@"switch to threads" options:NSCaseInsensitiveSearch].location != NSNotFound) return YES;
+    for (UIView *sub in view.subviews) if (IGTIsThreadsSwitch(sub)) return YES;
+    return NO;
+}
+
+// The bar's own views; the button can be there without being one of the item's custom views.
+static void IGTHideThreadsSwitchIn(UIView *view) {
+    for (UIView *sub in view.subviews) {
+        if ([sub.accessibilityIdentifier isEqualToString:@"profile-app-switch-button"]
+            || [sub.accessibilityLabel rangeOfString:@"switch to threads" options:NSCaseInsensitiveSearch].location != NSNotFound) sub.hidden = YES;
+        else IGTHideThreadsSwitchIn(sub);
+    }
+}
+
 // 458 builds the bar items in Swift, which skips the hook above; hide the button view on every layout instead.
 %hook IGProfileViewController
 - (void)viewDidLayoutSubviews {
@@ -476,7 +494,7 @@ static void IGTMarkThreadsButton(id nav) {
     UINavigationItem *bar = [(UIViewController *)self navigationItem];
     NSArray *items = bar.rightBarButtonItems;
     NSIndexSet *threads = [items indexesOfObjectsPassingTest:^BOOL(UIBarButtonItem *it, NSUInteger i, BOOL *stop) {
-        if (it == item || (it.customView && objc_getAssociatedObject(it.customView, &kThreadsButtonKey))) return YES;
+        if (it == item || (it.customView && objc_getAssociatedObject(it.customView, &kThreadsButtonKey)) || IGTIsThreadsSwitch(it.customView)) return YES;
         NSString *tag = [[NSString stringWithFormat:@"%@ %@ %@", it.accessibilityIdentifier, it.accessibilityLabel,
                           it.customView.accessibilityIdentifier] lowercaseString];
         return [tag containsString:@"threads"] || [tag containsString:@"barcelona"];
@@ -486,6 +504,7 @@ static void IGTMarkThreadsButton(id nav) {
         [kept removeObjectsAtIndexes:threads];
         bar.rightBarButtonItems = kept;
     }
+    IGTHideThreadsSwitchIn([(UIViewController *)self navigationController].navigationBar);
 }
 %end
 

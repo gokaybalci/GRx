@@ -35,13 +35,11 @@ NSArray<NSDictionary *> *IGTPrivacyPage(void) {
                    @"Accounts whose stories you watched lately. Their stories are marked seen as you watch."); } copy] },
             @{ @"key": @"markSeenOnStoryReply", @"title": @"Mark Seen When I Reply", @"default": @YES },
             @{ @"key": @"markSeenOnStoryLike", @"title": @"Mark Seen When I Like", @"default": @YES },
-            @{ @"key": @"rememberWatchedStories", @"title": @"Remember Watched Stories", @"default": @YES,
-               @"subtitle": @"Watched stories show as seen on this phone and move to the end of the tray. Instagram is not told." },
             @{ @"info": @"While Mark Stories Seen Myself is on, watching a story doesn't tell Instagram. "
                          "The eye button in the story viewer marks the story you're on as seen.\n\n"
                          "Liking or replying can mark it seen for you, and stories from accounts in Always Mark Seen For… "
                          "are marked seen as usual.\n\n"
-                         "Remember Watched Stories keeps track on this phone only, so the tray still shows what you've watched." },
+                         "Watched stories move to the end of the tray and keep their ring until you mark them seen." },
         ] },
         @{ @"title": @"Messages", @"items": @[
             @{ @"key": @"dmSeenMode", @"title": @"Mark Messages Seen Myself", @"default": @"all", @"choices": dmModes },

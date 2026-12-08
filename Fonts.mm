@@ -120,6 +120,31 @@ static void IGTDownloadFamily(NSDictionary *row, void (^done)(NSString *register
     }] resume];
 }
 
+// After a restore on a new install: the App font setting came back but its files didn't, so download them again.
+// shortcut: looks the family up by the name CoreText reported ("Inter 18pt" won't match "Inter"); imported files can't come back.
+void IGTDownloadMissingAppFont(void) {
+    NSString *font = IGTString(@"appFont");
+    if (!font.length || [gDownloaded.allValues containsObject:font]) return;
+    void (^download)(NSDictionary *) = ^(NSDictionary *row) {
+        IGTDownloadFamily(row, ^(NSString *registered) {
+            if (!registered) { IGTLog(@"app font %@: download failed", font); return; }
+            gDownloaded[row[@"family"]] = registered;
+            IGTSet(@"appFont", registered);
+            IGTToast([NSString stringWithFormat:@"Downloaded %@. Restart Instagram to apply", registered]);
+        });
+    };
+    if (!IGTFontServer().length) { download(@{ @"family": font }); return; }
+    [[NSURLSession.sharedSession dataTaskWithURL:[NSURL URLWithString:[IGTFontServer() stringByAppendingString:@"/fonts.json"]]
+                               completionHandler:^(NSData *data, NSURLResponse *r, NSError *err) {
+        NSArray *list = data ? IGTParseGoogleJSON(data)[@"families"] : nil;
+        NSDictionary *row = @{ @"family": font }; // not ours: Google
+        for (NSDictionary *f in [list isKindOfClass:NSArray.class] ? list : @[])
+            if ([f isKindOfClass:NSDictionary.class] && [f[@"family"] isEqual:font] && [f[@"files"] isKindOfClass:NSArray.class])
+                row = @{ @"family": font, @"files": f[@"files"] };
+        download(row);
+    }] resume];
+}
+
 #pragma mark - Browser
 
 @interface IGTGoogleFontsController : UITableViewController <UISearchResultsUpdating>

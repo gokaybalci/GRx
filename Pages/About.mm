@@ -68,6 +68,7 @@ int IGTApplySettings(id plist) {
         if (![v isEqual:[NSUserDefaults.standardUserDefaults objectForKey:[@"grx." stringByAppendingString:k]]]) IGTSet(k, v);
         restored++;
     }];
+    IGTDownloadMissingAppFont(); // the App font comes back as a name; its files may not be on this install
     return restored;
 }
 

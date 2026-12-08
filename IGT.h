@@ -109,6 +109,7 @@ void IGTDownloadMedia(id media);
 
 // Google Fonts (Fonts.mm): register downloaded families (call before reading appFont), and the browser screen.
 void IGTRegisterDownloadedFonts(void);
+void IGTDownloadMissingAppFont(void);
 UIViewController *IGTGoogleFontsViewController(void);
 
 // Redirect C function calls by symbol name in every image but GRx's (Rebind.mm).
