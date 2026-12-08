@@ -72,7 +72,7 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
                 @{ @"key": @"hideExploreMegaphone", @"title": @"Promo Banner", @"default": @NO },
             ]]),
             IGTPlace(@"Profiles", @"", @[
-                @{ @"key": @"hideThreadsButton", @"title": @"Threads Button", @"default": @NO },
+                @{ @"key": @"hideThreadsButton", @"title": @"Threads Button", @"default": @YES },
             ]),
             IGTPlace(@"Chats", @"", @[
                 @{ @"key": @"hideChatCallButtons", @"title": @"Call Buttons", @"default": @YES },

@@ -10,16 +10,7 @@
 - (id)user;
 @end
 @interface IGBaseUser : NSObject @end
-@interface IGProfileNavigationItemsController : NSObject
-- (id)barcelonaButton;
-@end
-@interface IGProfileViewController : UIViewController
-- (id)navigationBarController;
-@end
-@interface IGBadgedNavigationButton : UIView @end
-@interface NSObject (GRxProfileNav)
-- (id)navigationItemsController;
-@end
+@interface IGProfileViewController : UIViewController @end
 
 static char kAvatarGestureKey, kCommentGestureKey;
 static const NSInteger kProfileButtonTag = 0x16C3;
@@ -423,92 +414,45 @@ static BOOL IGTIsThreadsItem(id o) {
 
 #pragma mark - Threads button in the profile top bar
 
-// 458: -barcelonaButton builds a new button on each call; the one on screen is in these strong Swift
-// ivars (no type encoding, so IGTIvar can't read them).
-static id IGTSwiftIvar(id obj, const char *name) {
-    Ivar iv = obj ? class_getInstanceVariable(object_getClass(obj), name) : NULL;
-    return iv ? (__bridge id)*(void **)((uint8_t *)(__bridge void *)obj + ivar_getOffset(iv)) : nil;
+// Sparkle's way (458): only the profile screen's own layout/appear is hooked. The Threads item comes out of the
+// bar, and any "profile-app-switch-button" / "Switch to Threads" view is hidden. Nothing that re-lays out the
+// bar on every pass (that looped and kept the profile from loading in 0.9.17).
+static BOOL IGTIsThreadsSwitchView(UIView *view) {
+    return [view.accessibilityIdentifier isEqualToString:@"profile-app-switch-button"]
+        || [view.accessibilityLabel rangeOfString:@"switch to threads" options:NSCaseInsensitiveSearch].location != NSNotFound;
 }
 
-static char kThreadsButtonKey;
-
-static void IGTMarkThreadsButton(id nav) {
-    UIView *view = IGTSwiftIvar(nav, "barcelonaButtonView");
-    if (![view isKindOfClass:UIView.class]) return;
-    objc_setAssociatedObject(view, &kThreadsButtonKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    view.hidden = YES;
-    [view setNeedsLayout];
-}
-
-%group ThreadsButton
-%hook IGProfileNavigationItemsController
-- (id)barcelonaButton {
-    id button = %orig;
-    if (IGTFlag(@"hideThreadsButton")) IGTMarkThreadsButton(self);
-    return button;
-}
-
-- (NSArray *)generateBarButtonItems:(id)items placement:(NSInteger)placement {
-    NSArray *result = %orig;
-    if (!IGTFlag(@"hideThreadsButton") || ![result isKindOfClass:NSArray.class]) return result;
-    id threads = IGTSwiftIvar(self, "barcelonaButtonItem");
-    if (!threads) return result;
-    return [result filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id item, NSDictionary *b) {
-        return item != threads && !([item isKindOfClass:UIBarButtonItem.class] && [item customView] == threads);
-    }]];
-}
-%end
-
-// What Sparkle (458) matches: the button, or a view inside it, is "profile-app-switch-button" / "Switch to Threads".
 static BOOL IGTIsThreadsSwitch(UIView *view) {
     if (!view) return NO;
-    if ([view.accessibilityIdentifier isEqualToString:@"profile-app-switch-button"]
-        || [view.accessibilityLabel rangeOfString:@"switch to threads" options:NSCaseInsensitiveSearch].location != NSNotFound) return YES;
+    if (IGTIsThreadsSwitchView(view)) return YES;
     for (UIView *sub in view.subviews) if (IGTIsThreadsSwitch(sub)) return YES;
     return NO;
 }
 
-// The bar's own views; the button can be there without being one of the item's custom views.
 static void IGTHideThreadsSwitchIn(UIView *view) {
     for (UIView *sub in view.subviews) {
-        if ([sub.accessibilityIdentifier isEqualToString:@"profile-app-switch-button"]
-            || [sub.accessibilityLabel rangeOfString:@"switch to threads" options:NSCaseInsensitiveSearch].location != NSNotFound) {
-            sub.hidden = YES;
-            sub.alpha = 0;
-        } else IGTHideThreadsSwitchIn(sub);
+        if (!IGTIsThreadsSwitchView(sub)) IGTHideThreadsSwitchIn(sub);
+        else if (!sub.hidden || sub.alpha != 0) { sub.hidden = YES; sub.alpha = 0; }
     }
 }
 
-// 458 builds the bar items in Swift, which skips the hook above; hide the button view on every layout instead.
 static void IGTHideThreadsOnProfile(IGProfileViewController *self) {
     if (!IGTFlag(@"hideThreadsButton")) return;
-    id nav = [[self navigationBarController] navigationItemsController];
-    UIBarButtonItem *item = IGTSwiftIvar(nav, "barcelonaButtonItem");
-    if ([item isKindOfClass:UIBarButtonItem.class]) {
-        if (@available(iOS 16.0, *)) item.hidden = YES; // also drops the iOS 26 glass bubble around it
-        item.customView.hidden = YES;
-    }
-    IGTMarkThreadsButton(nav);
-    // Like Sparkle (built for 458): Instagram can rebuild the bar with a fresh Threads item (e.g. coming back
-    // from the background), so also take it out of the bar itself.
     UINavigationItem *bar = [(UIViewController *)self navigationItem];
     NSArray *items = bar.rightBarButtonItems;
-    NSIndexSet *threads = [items indexesOfObjectsPassingTest:^BOOL(UIBarButtonItem *it, NSUInteger i, BOOL *stop) {
-        if (it == item || (it.customView && objc_getAssociatedObject(it.customView, &kThreadsButtonKey)) || IGTIsThreadsSwitch(it.customView)) return YES;
-        NSString *tag = [[NSString stringWithFormat:@"%@ %@ %@", it.accessibilityIdentifier, it.accessibilityLabel,
-                          it.customView.accessibilityIdentifier] lowercaseString];
-        return [tag containsString:@"threads"] || [tag containsString:@"barcelona"];
+    NSUInteger i = [items indexOfObjectPassingTest:^BOOL(UIBarButtonItem *it, NSUInteger idx, BOOL *stop) {
+        return IGTIsThreadsSwitch(it.customView);
     }];
-    if (threads.count) {
+    if (i != NSNotFound) {
         NSMutableArray *kept = [items mutableCopy];
-        [kept removeObjectsAtIndexes:threads];
+        [kept removeObjectAtIndex:i];
         bar.rightBarButtonItems = kept;
     }
-    IGTHideThreadsSwitchIn([(UIViewController *)self navigationController].navigationBar);
-    // Sparkle also walks the profile's own view: 458 draws the switch in the profile header, not the navigation bar.
     IGTHideThreadsSwitchIn(self.view);
+    IGTHideThreadsSwitchIn([(UIViewController *)self navigationController].navigationBar);
 }
 
+%group ThreadsButton
 %hook IGProfileViewController
 - (void)viewDidLayoutSubviews {
     %orig;
@@ -516,18 +460,7 @@ static void IGTHideThreadsOnProfile(IGProfileViewController *self) {
 }
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
-    IGTHideThreadsOnProfile(self); // Sparkle hooks this too: coming back from the background rebuilds the bar
-}
-%end
-
-// Like RyukGram: Swift can show the button again, so its own layout keeps it hidden and zero-width (no gap).
-%hook IGBadgedNavigationButton
-- (void)layoutSubviews {
-    %orig;
-    if (!IGTFlag(@"hideThreadsButton") || !objc_getAssociatedObject(self, &kThreadsButtonKey)) return;
-    UIView *view = (UIView *)self;
-    view.hidden = YES;
-    if (view.frame.size.width > 0) view.frame = (CGRect){view.frame.origin, {0, view.frame.size.height}};
+    IGTHideThreadsOnProfile(self);
 }
 %end
 %end
@@ -623,14 +556,9 @@ static NSNumber *IGTSpoofedCount(id user, NSString *key) {
     if (IGTIsExtension()) return;
     if (IGTCanHook(objc_getClass("IGActivityFeedViewController"), @selector(objectsForListAdapter:), @"Threads notifications"))
         %init(Activity);
-    Class profileNav = objc_getClass("_TtC19IGProfileNavigation34IGProfileNavigationItemsController");
-    Class badged = objc_getClass("_TtC19IGProfileNavigation24IGBadgedNavigationButton");
-    if (IGTCanHook(profileNav, @selector(generateBarButtonItems:placement:), @"Threads button")
-        && IGTCanHook(profileNav, @selector(barcelonaButton), @"Threads button")
-        && IGTCanHook(objc_getClass("IGProfileViewController"), @selector(viewDidLayoutSubviews), @"Threads button")
-        && IGTCanHook(objc_getClass("IGProfileViewController"), @selector(viewDidAppear:), @"Threads button")
-        && IGTCanHook(badged, @selector(layoutSubviews), @"Threads button"))
-        %init(ThreadsButton, IGProfileNavigationItemsController = profileNav, IGBadgedNavigationButton = badged);
+    if (IGTCanHook(objc_getClass("IGProfileViewController"), @selector(viewDidLayoutSubviews), @"Threads button")
+        && IGTCanHook(objc_getClass("IGProfileViewController"), @selector(viewDidAppear:), @"Threads button"))
+        %init(ThreadsButton);
     Class header = objc_getClass("_TtC24IGProfileNavigationSwift29IGProfileNavigationHeaderView");
     if (IGTCanHook(header, @selector(layoutSubviews), @"profile GRx pill"))
         %init(ProfilePill, IGProfileNavigationHeaderView = header);

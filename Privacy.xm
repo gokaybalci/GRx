@@ -149,14 +149,23 @@ static BOOL IGTHoldStorySeen(id media) {
     NSArray *items = %orig;
     if (!gWatchedOwners.count || ![items isKindOfClass:NSArray.class] || !IGTFlag(@"noStorySeen")) return items;
     NSMutableArray *rest = [NSMutableArray array], *watched = [NSMutableArray array];
+    NSUInteger found = 0, seenCount = 0;
     for (id it in items) {
-        BOOL seen = IGTGetBool(it, @selector(isReelSeen));
-        NSString *pk = IGTText(IGTSafeValue(it, @"pk"));
-        BOOL move = it != items.firstObject && !seen && pk && [gWatchedOwners containsObject:pk]; // first is your own story
-        [move ? watched : rest addObject:it];
+        // IGStoryTrayViewModel: pk is the reel id, authorId the owner (Regram reads these items the same way).
+        NSString *pk = IGTText(IGTSafeValue(it, @"pk")), *author = IGTText(IGTSafeValue(it, @"authorId"));
+        BOOL owned = it != items.firstObject // first is your own story
+            && ((pk && [gWatchedOwners containsObject:pk]) || (author && [gWatchedOwners containsObject:author]));
+        BOOL seen = owned && IGTGetBool(it, @selector(isReelSeen));
+        found += owned;
+        seenCount += seen;
+        [owned && !seen ? watched : rest addObject:it];
     }
-    static BOOL logged;
-    if (!logged) { logged = YES; IGTLog(@"story tray: %lu watched of %lu owners held back", (unsigned long)watched.count, (unsigned long)gWatchedOwners.count); }
+    // Logged when the counts change, so the log shows which step misses (not in tray, or already seen).
+    static NSString *last;
+    NSString *line = [NSString stringWithFormat:@"story tray: %lu moved, %lu held-back owners, %lu found in tray (%lu already seen); items %@",
+        (unsigned long)watched.count, (unsigned long)gWatchedOwners.count, (unsigned long)found, (unsigned long)seenCount,
+        items.count > 1 ? NSStringFromClass([items[1] class]) : @"none"];
+    if (![line isEqualToString:last]) { last = line; IGTLog(@"%@", line); }
     if (!watched.count) return items;
     NSUInteger at = rest.count;
     for (NSUInteger i = 1; i < rest.count; i++) if (IGTGetBool(rest[i], @selector(isReelSeen))) { at = i; break; }
