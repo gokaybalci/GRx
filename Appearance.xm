@@ -1,9 +1,12 @@
-// App font, pure black and keyboard. The font is read once at launch: UIKit caches fonts in views, so a change
+// App font and size, pure black and keyboard. The font and size are read once at launch: UIKit caches fonts in views, so a change
 // needs an Instagram restart. Pure black and keyboard follow the setting live (themes and Day & Night switch them).
 #import "IGT.h"
 
 static NSString *gFontFamily;
+static CGFloat gFontScale = 1;                  // Font Size setting
 static NSCache<NSString *, UIFont *> *gFontCache;
+// Sizes we made. A variant of a scaled font (bold, same size) keeps its size instead of being scaled twice.
+static NSCache<NSString *, NSNumber *> *gScaled;
 static __thread BOOL gBuildingFont;
 static BOOL gTrueBlack;
 static UIKeyboardAppearance gKeyboard; // 0 = Instagram's own
@@ -18,7 +21,17 @@ static BOOL IGTIsTextFamily(NSString *family) {
 
 // Same size, weight and italic in the chosen family; nil keeps the original.
 static UIFont *IGTConvertFont(UIFont *font) {
-    if (!gFontFamily || !font || gBuildingFont || !IGTIsTextFamily(font.familyName)) return nil;
+    if (!font || gBuildingFont || !IGTIsTextFamily(font.familyName)) return nil;
+    if (gFontScale != 1) {
+        if (![gScaled objectForKey:[NSString stringWithFormat:@"%g", font.pointSize]]) {
+            gBuildingFont = YES;
+            font = [font fontWithSize:round(font.pointSize * gFontScale * 100) / 100];
+            gBuildingFont = NO;
+            [gScaled setObject:@YES forKey:[NSString stringWithFormat:@"%g", font.pointSize]];
+            if (!gFontFamily) return font;
+        }
+    }
+    if (!gFontFamily) return nil;
     UIFontDescriptor *src = font.fontDescriptor;
     CGFloat weight = [src.fontAttributes[UIFontDescriptorTraitsAttribute][UIFontWeightTrait] doubleValue];
     NSString *name = font.fontName.lowercaseString;
@@ -119,9 +132,12 @@ static void IGTReadLiveSettings(void) {
     if (IGTIsExtension()) return;
     IGTRegisterDownloadedFonts(); // Google Fonts must be registered before the family lookup can find them
     NSString *family = IGTString(@"appFont");
-    if (family.length) {
-        gFontFamily = [family copy];
+    CGFloat scale = IGTString(@"fontSize").doubleValue;
+    if (scale >= 0.5 && scale <= 2) gFontScale = scale;
+    if (family.length || gFontScale != 1) {
+        if (family.length) gFontFamily = [family copy];
         gFontCache = [NSCache new];
+        gScaled = [NSCache new];
         Class meta = object_getClass(UIFont.class);
         BOOL ok = YES;
         for (NSString *sel in @[@"systemFontOfSize:", @"systemFontOfSize:weight:", @"boldSystemFontOfSize:", @"italicSystemFontOfSize:",

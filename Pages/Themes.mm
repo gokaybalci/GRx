@@ -35,7 +35,7 @@ NSDictionary *IGTChatThemeColors(void) {
 
 static BOOL gApplying; // switching themes: our own IGTSet calls aren't edits
 
-static NSArray<NSString *> *IGTThemeKeys(void) { return @[@"appearance", @"trueBlack", @"keyboard", @"appIcon", @"appFont", @"chatTheme", @"chatThemeBackground", @"chatThemeAccent"]; }
+static NSArray<NSString *> *IGTThemeKeys(void) { return @[@"appearance", @"trueBlack", @"keyboard", @"appIcon", @"appFont", @"fontSize", @"chatTheme", @"chatThemeBackground", @"chatThemeAccent"]; }
 
 static NSArray<NSDictionary *> *IGTBuiltInThemes(void) {
     return @[
@@ -430,8 +430,14 @@ static NSArray<NSDictionary *> *IGTFontsPage(void) {
             [rows addObject:@[f, f]];
         return (NSArray *)rows;
     };
-    return @[ @{ @"footer": @"The app font applies after you restart Instagram. Each theme keeps its own font.", @"items": @[
+    IGTChoices fontSizes = ^{
+        // Odd factors on purpose: scaled sizes rarely land on a size Instagram asks for itself (see Appearance.xm).
+        return @[@[@"0.88", @"Smallest"], @[@"0.94", @"Small"], @[@"1", @"Default"], @[@"1.06", @"Large"],
+                 @[@"1.12", @"Larger"], @[@"1.18", @"Largest"]];
+    };
+    return @[ @{ @"footer": @"The app font and size apply after you restart Instagram. Each theme keeps its own font.", @"items": @[
         @{ @"key": @"appFont", @"title": @"App Font", @"icon": @"textformat", @"default": @"", @"choices": fonts },
+        @{ @"key": @"fontSize", @"title": @"Font Size", @"icon": @"textformat.size", @"default": @"1", @"choices": fontSizes },
         @{ @"title": @"Google Fonts", @"icon": @"globe", @"subtitle": @"Get them from Google Fonts or your server",
            @"action": [^(UINavigationController *nav) { [nav pushViewController:IGTGoogleFontsViewController() animated:YES]; } copy] },
         @{ @"title": @"Import Fonts", @"icon": @"square.and.arrow.down", @"subtitle": @".ttf or .otf files from Files",
