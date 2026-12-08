@@ -180,6 +180,7 @@ static void IGTMarkChatSeen(BOOL quiet) {
     id tracker = gPendingTracker;
     if (!tracker) { if (!quiet) IGTToast(@"Nothing to mark seen"); return; }
     gBypassDMSeen = YES;
+    IGTLog(@"DM seen: eye/auto mark seen");
     [tracker markLastMessageAsSeen];
     gBypassDMSeen = NO;
     if (!quiet) IGTToast(@"Marked seen");
@@ -218,6 +219,7 @@ static void IGTUpdateSeenButton(UIViewController *vc) {
     gThreadVC = self;
     IGTPrivacyRecentAdd(@"dmRecentChats", IGTThreadId(self), IGTThreadName(self));
     IGTUpdateSeenButton(self);
+    IGTLog(@"DM seen: chat appeared hold=%d tracker=%@", IGTHoldDMSeen(), gPendingTracker ? @"yes" : @"no");
     if (!IGTHoldDMSeen()) { // the tracker can start before this screen appears and hold an always-seen chat
         gBypassDMSeen = YES;
         [gPendingTracker beginTracking];
@@ -233,21 +235,43 @@ static void IGTUpdateSeenButton(UIViewController *vc) {
 // 458's Swift code calls updateLastSeenMessage directly (past the hooks below), but it does nothing until tracking
 // starts; markLastMessageAsSeen still works without it.
 - (void)beginTracking {
+    IGTLog(@"DM seen: beginTracking hold=%d", IGTHoldDMSeen());
     gPendingTracker = self;
     if (IGTHoldDMSeen()) return;
     %orig;
 }
 - (void)updateLastSeenMessage {
+    IGTLog(@"DM seen: updateLastSeenMessage hold=%d", IGTHoldDMSeen());
     if (IGTHoldDMSeen()) { gPendingTracker = self; return; }
     %orig;
 }
 - (void)markLastMessageAsSeen {
+    IGTLog(@"DM seen: markLastMessageAsSeen hold=%d", IGTHoldDMSeen());
     if (IGTHoldDMSeen()) { gPendingTracker = self; return; }
     %orig;
 }
 - (void)markNewestMessageSeenAfterUpdateAwayFromBottomWithIsEnabled:(id)enabled isActiveAndNearBottom:(id)near {
+    IGTLog(@"DM seen: markNewest hold=%d", IGTHoldDMSeen());
     if (IGTHoldDMSeen()) { gPendingTracker = self; return; }
     %orig;
+}
+%end
+%end
+
+// shortcut: diagnostic only (which path sends DM seen on 458); remove once DM seen is fixed.
+%group SeenTrace
+%hook IGDirectOutgoingUpdateService
+- (id)sendMessageUpdate:(id)update messageId:(id)mid threadKey:(id)key originalMessageClientContext:(id)ctx sentDate:(id)date productType:(NSInteger)type foaS2SLogger:(id)a igdS2SLogger:(id)b isTAMMessage:(BOOL)tam isInstamadillo:(BOOL)im isInstamadilloTTLC:(BOOL)ttlc {
+    IGTLog(@"DM trace: sendMessageUpdate markSeen=%@ hold=%d", IGTIvar(update, "_markSeen_type") ? @"yes" : @"no", IGTHoldDMSeen());
+    return %orig;
+}
+- (id)sendBatchMessageUpdate:(id)update messageIds:(id)ids threadKey:(id)key messageClientContexts:(id)ctx {
+    IGTLog(@"DM trace: sendBatchMessageUpdate hold=%d", IGTHoldDMSeen());
+    return %orig;
+}
+- (id)sendThreadUpdate:(id)update threadKey:(id)key {
+    IGTLog(@"DM trace: sendThreadUpdate read=%@ hold=%d", IGTSafeValue(update, @"read"), IGTHoldDMSeen());
+    return %orig;
 }
 %end
 %end
@@ -339,6 +363,7 @@ static NSString *IGTCleanLink(NSString *text) {
         && IGTCanHook(objc_getClass("IGDirectThreadViewController"), @selector(viewDidAppear:), @"DM seen button")) {
         %init(DMSeen, IGDirectThreadLastSeenMessageTracker = tracker);
         %init(ThreadView);
+        %init(SeenTrace);
         if (IGTCanHook(objc_getClass("IGDirectThreadViewFeatureManager"), @selector(composerContentDidSendMessageWithContent:), @"DM seen on send"))
             %init(SeenOnSend);
     }
