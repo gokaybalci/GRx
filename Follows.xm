@@ -28,6 +28,7 @@ static void IGTSaveFollows(void) {
 
 void IGTResetFollowData(void) {
     gFollows = [NSMutableDictionary dictionary];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"igg.followScanDone"];
     [NSFileManager.defaultManager removeItemAtURL:IGTFollowsFile() error:nil];
 }
 
@@ -37,13 +38,15 @@ static NSString *IGTNow(void) {
 }
 
 // Entry for "Followers" or "Following", whichever list type it was recorded under.
-static NSDictionary *IGTFollowEntry(NSString *name) {
+NSDictionary *IGTFollowList(NSString *name) {
     for (NSDictionary *entry in IGTFollowsData().allValues)
         if ([entry isKindOfClass:NSDictionary.class] && [entry[@"name"] isEqualToString:name]) return entry;
     return nil;
 }
 
-static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSString *, NSString *> *scan) {
+NSInteger IGTFollowScanCount(void) { return [IGTFollowsData()[@"scans"] integerValue]; }
+
+static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSString *, NSString *> *scan, NSDictionary *pics) {
     NSMutableDictionary *data = IGTFollowsData();
     NSMutableDictionary *entry = [data[typeKey] mutableCopy] ?: [NSMutableDictionary dictionary];
     NSDictionary *previous = entry[@"snapshot"];
@@ -51,17 +54,22 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
     if ([previous isKindOfClass:NSDictionary.class]) {
         NSMutableDictionary *lost = [NSMutableDictionary dictionary], *gained = [NSMutableDictionary dictionary];
         for (NSString *pk in previous) if (!scan[pk]) lost[pk] = previous[pk];
-        for (NSString *pk in scan) if (!previous[pk]) gained[pk] = scan[pk];
-        if (lost.count || gained.count) {
+        NSMutableDictionary *renamed = [NSMutableDictionary dictionary]; // pk → old username
+        for (NSString *pk in scan) {
+            if (!previous[pk]) gained[pk] = scan[pk];
+            else if (![previous[pk] isEqual:scan[pk]]) renamed[pk] = previous[pk];
+        }
+        if (lost.count || gained.count || renamed.count) {
             NSMutableArray *changes = [entry[@"changes"] mutableCopy] ?: [NSMutableArray array];
-            [changes insertObject:@{ @"date": IGTNow(), @"lost": lost, @"gained": gained } atIndex:0];
+            [changes insertObject:@{ @"date": IGTNow(), @"lost": lost, @"gained": gained, @"renamed": renamed } atIndex:0];
             while (changes.count > 50) [changes removeLastObject];
             entry[@"changes"] = changes;
         }
         if (lost.count && [name isEqualToString:@"Followers"])
-            message = [NSString stringWithFormat:@"%lu unfollowed you · see IGG settings › Followers", (unsigned long)lost.count];
+            message = [NSString stringWithFormat:@"%lu unfollowed you · see IGG › Profile Analyzer", (unsigned long)lost.count];
     }
     entry[@"snapshot"] = scan;
+    entry[@"pics"] = pics;
     entry[@"name"] = name;
     entry[@"date"] = IGTNow();
     for (NSString *key in data.allKeys) // older versions keyed lists by Instagram's list type number
@@ -104,6 +112,7 @@ static id IGTFindUserSession(void) {
 @property (nonatomic, strong) IGTUserListSource *source;
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *scan;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *pics; // pk → profile picture URL
 @property (nonatomic, copy) void (^done)(BOOL ok);
 @end
 
@@ -113,6 +122,7 @@ static id IGTFindUserSession(void) {
     s.name = name;
     s.done = done;
     s.scan = [NSMutableDictionary dictionary];
+    s.pics = [NSMutableDictionary dictionary];
     NSString *path = [NSString stringWithFormat:@"/friendships/%@/%@/", pk, name.lowercaseString];
     s.source = [[objc_getClass("IGUserListNetworkDataSource") alloc] initWithUserSession:session fetchPath:path
                                                                endpointLoggingIdentifier:@"igg_follow_tracker"];
@@ -125,7 +135,7 @@ static id IGTFindUserSession(void) {
 - (void)finish:(BOOL)ok why:(NSString *)why {
     if (!self.done) return;
     IGTLog(@"follow scan %@: %@ (%lu users)", ok ? @"finished" : @"stopped", why, (unsigned long)self.scan.count);
-    if (ok) IGTCommitScan(self.name, self.name, self.scan);
+    if (ok) IGTCommitScan(self.name, self.name, self.scan, self.pics);
     void (^done)(BOOL) = self.done;
     self.done = nil;
     [self.source setDelegate:nil];
@@ -138,6 +148,8 @@ static id IGTFindUserSession(void) {
         NSString *pk = [IGTSafeValue(user, @"pk") description];
         id username = IGTSafeValue(user, @"username");
         if (pk.length && [username isKindOfClass:NSString.class]) self.scan[pk] = username;
+        NSString *pic = [IGTSafeValue(user, @"profilePicURL") description];
+        if (pk.length && pic.length) self.pics[pk] = pic;
     }
     if (self.scan.count > kIGTFollowLimit) return [self finish:NO why:@"over the limit"];
     if (![self.source moreUsersAvailable]) return [self finish:YES why:@"complete"];
@@ -161,9 +173,18 @@ static id IGTFindUserSession(void) {
 
 static IGTFollowScanner *gScanner;
 
-// Followers, then Following. `manual` skips the once-a-day check and reports the result.
+NSString *const IGTFollowScanChangedNotification = @"IGGFollowScanChanged";
+BOOL IGTFollowScanRunning(void) { return gScanner != nil; }
+id IGTCurrentUser(void) { return IGTSafeValue(IGTFindUserSession(), @"user"); }
+
+static void IGTFollowScanEnded(void) {
+    gScanner = nil;
+    [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
+}
+
+// Followers, then Following. `manual` ("Scan") runs even with tracking off, skips the once-a-day check and reports the result.
 void IGTRunFollowScan(BOOL manual) {
-    if (gScanner || !IGTFlag(@"followTracker") || !objc_getClass("IGUserListNetworkDataSource")) return;
+    if (gScanner || (!manual && !IGTFlag(@"followTracker")) || !objc_getClass("IGUserListNetworkDataSource")) return;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     NSDate *last = [d objectForKey:@"igg.followScanDone"], *tried = [d objectForKey:@"igg.followScanTried"];
     if (!manual && ((last && -last.timeIntervalSinceNow < 24 * 3600) || (tried && -tried.timeIntervalSinceNow < 3600))) return;
@@ -181,92 +202,18 @@ void IGTRunFollowScan(BOOL manual) {
     [d setObject:NSDate.date forKey:@"igg.followScanTried"];
     if (manual) IGTToast(@"Checking followers in the background…");
     gScanner = [IGTFollowScanner scanList:@"Followers" session:session pk:pk done:^(BOOL ok) {
-        if (!ok) { gScanner = nil; if (manual) IGTToast(@"Follower check stopped. Try again later."); return; }
+        if (!ok) { IGTFollowScanEnded(); if (manual) IGTToast(@"Follower check stopped. Try again later."); return; }
         gScanner = [IGTFollowScanner scanList:@"Following" session:session pk:pk done:^(BOOL ok2) {
-            gScanner = nil;
-            if (ok2) [d setObject:NSDate.date forKey:@"igg.followScanDone"];
+            if (ok2) {
+                [d setObject:NSDate.date forKey:@"igg.followScanDone"];
+                IGTFollowsData()[@"scans"] = @(IGTFollowScanCount() + 1);
+                IGTSaveFollows();
+            }
+            IGTFollowScanEnded();
             if (manual) IGTToast(ok2 ? @"Follower check done" : @"Follower check stopped. Try again later.");
         }];
     }];
-}
-
-#pragma mark - Report screen
-
-@interface IGTFollowReportController : UITableViewController
-@property (nonatomic, copy) NSArray<NSDictionary *> *sections; // title, footer, rows: [@[username, detail]]
-@end
-
-@implementation IGTFollowReportController
-- (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) self.title = @"Followers";
-    return self;
-}
-
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
-    NSDictionary *followers = IGTFollowEntry(@"Followers"), *following = IGTFollowEntry(@"Following");
-    NSMutableArray *unfollowed = [NSMutableArray array], *newFollowers = [NSMutableArray array];
-    for (NSDictionary *change in followers[@"changes"]) {
-        NSString *day = [change[@"date"] substringToIndex:MIN((NSUInteger)10, [change[@"date"] length])];
-        for (NSString *pk in change[@"lost"]) [unfollowed addObject:@[change[@"lost"][pk], day]];
-        for (NSString *pk in change[@"gained"]) [newFollowers addObject:@[change[@"gained"][pk], day]];
-    }
-    NSMutableArray *notBack = [NSMutableArray array];
-    NSDictionary *followerSet = followers[@"snapshot"];
-    for (NSString *pk in following[@"snapshot"])
-        if (followerSet && !followerSet[pk]) [notBack addObject:@[following[@"snapshot"][pk], @""]];
-    [notBack sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) { return [a[0] compare:b[0]]; }];
-
-    NSString *(^when)(NSDictionary *, NSString *) = ^NSString *(NSDictionary *e, NSString *label) {
-        return e ? [NSString stringWithFormat:@"%@: %lu, last check %@", label, (unsigned long)[e[@"snapshot"] count],
-                    [e[@"date"] substringToIndex:MIN((NSUInteger)10, [e[@"date"] length])]]
-                 : [NSString stringWithFormat:@"%@: not checked yet", label];
-    };
-    self.sections = @[
-        @{ @"title": @"Unfollowed you", @"rows": unfollowed,
-           @"footer": @"IGG checks once a day while Instagram is open, and compares with the last check." },
-        @{ @"title": @"New followers", @"rows": newFollowers },
-        @{ @"title": @"Don't follow you back", @"rows": notBack,
-           @"footer": [NSString stringWithFormat:@"%@\n%@",
-                       when(followers, @"Followers"), when(following, @"Following")] },
-    ];
-    [self.tableView reloadData];
-}
-
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return self.sections.count; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return MAX([self.sections[s][@"rows"] count], 1); }
-- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return self.sections[s][@"title"]; }
-- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return self.sections[s][@"footer"]; }
-
-- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-    NSArray *rows = self.sections[ip.section][@"rows"];
-    if (!rows.count) {
-        cell.textLabel.text = @"None";
-        cell.textLabel.textColor = UIColor.secondaryLabelColor;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-        return cell;
-    }
-    cell.textLabel.text = [@"@" stringByAppendingString:rows[ip.row][0]];
-    cell.detailTextLabel.text = rows[ip.row][1];
-    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-    return cell;
-}
-
-- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    [tv deselectRowAtIndexPath:ip animated:YES];
-    NSArray *rows = self.sections[ip.section][@"rows"];
-    if (!rows.count) return;
-    NSURLComponents *url = [NSURLComponents componentsWithString:@"instagram://user"];
-    url.queryItems = @[[NSURLQueryItem queryItemWithName:@"username" value:rows[ip.row][0]]];
-    [self.presentingViewController dismissViewControllerAnimated:YES completion:^{
-        [UIApplication.sharedApplication openURL:url.URL options:@{} completionHandler:nil];
-    }];
-}
-@end
-
-void IGTShowFollowReport(UINavigationController *nav) {
-    [nav pushViewController:[IGTFollowReportController new] animated:YES];
+    [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
 }
 
 %ctor {

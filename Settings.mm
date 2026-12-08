@@ -67,7 +67,7 @@ static NSArray<NSDictionary *> *IGTRootPage(void) {
         ] },
         @{ @"title": @"People", @"items": @[
             IGTMenuRow(@"Profiles", @"person", nil, ^{ return IGTProfilesPage(); }),
-            IGTMenuRow(@"Profile Analyzer", @"person.crop.square", nil, ^{ return IGTProfileAnalyzerPage(); }),
+            IGTProfileAnalyzerRow(IGTMenuRow(@"Profile Analyzer", @"person.crop.square", nil, ^{ return IGTProfileAnalyzerPage(); })),
             IGTMenuRow(@"Stories Archive", @"clock.arrow.circlepath", nil, ^{ return IGTStoriesArchivePage(); }),
         ] },
         @{ @"title": @"App", @"items": @[

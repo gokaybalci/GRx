@@ -104,7 +104,6 @@ typedef struct { const char *name; void *replacement; } IGTRebinding;
 void IGTRebindSymbols(const IGTRebinding *rebindings, int count);
 
 // Unfollower tracker (Follows.xm)
-void IGTShowFollowReport(UINavigationController *nav);
 void IGTResetFollowData(void);
 void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check now"
 
@@ -125,3 +124,11 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// Profile Analyzer (Follows.xm data, Pages/ProfileAnalyzer.mm screen)
+NSDictionary *IGTFollowList(NSString *name); // @"Followers"/@"Following": snapshot {pk: username}, pics {pk: url}, date, changes
+NSInteger IGTFollowScanCount(void);
+BOOL IGTFollowScanRunning(void);
+id IGTCurrentUser(void); // your IGUser, or nil
+extern NSString *const IGTFollowScanChangedNotification; // a scan started or ended
+NSDictionary *IGTProfileAnalyzerRow(NSDictionary *menuRow); // main-menu row that opens the dashboard
