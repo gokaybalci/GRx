@@ -191,9 +191,11 @@ static void IGTRecordStory(id item, id session) {
 
 %group ArchiveViewer
 %hook IGStoryViewerViewController
-- (void)updateFocusedModelItem:(id)item {
+- (void)updateFocusedModelItem:(id)model {
     %orig;
-    IGTRecordStory(item, IGTIvar(self, "_userSession"));
+    // 458 passes the whole reel (IGStoryViewerViewModel: owner + items), like Regram reads from _focusedModelItem.
+    id items = IGTSafeValue(model, @"items");
+    for (id item in [items isKindOfClass:NSArray.class] ? items : (model ? @[model] : @[])) IGTRecordStory(item, IGTIvar(self, "_userSession"));
 }
 %end
 %end
