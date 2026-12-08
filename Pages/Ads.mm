@@ -75,8 +75,8 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
             IGTPlace(@"Chats", @"", @[
                 @{ @"key": @"hideChatCallButtons", @"title": @"Call Buttons", @"default": @YES },
                 @{ @"key": @"hideBlendButton", @"title": @"Blend Button", @"default": @NO },
-                @{ @"key": @"hideMapIntro", @"title": @"Instagram Map Intro", @"default": @YES,
-                   @"subtitle": @"The \"Introducing the Instagram map\" sheet in your chats list." },
+                @{ @"key": @"hideInboxIntros", @"title": @"Feature Intros", @"default": @YES,
+                   @"subtitle": @"The \"Introducing the Instagram map\" and \"Introducing instants\" sheets in your chats list." },
             ]),
             IGTPlace(@"Meta AI", @"", @[
                 @{ @"key": @"hideMetaAI", @"title": @"On Posts", @"default": @NO },

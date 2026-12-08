@@ -117,12 +117,22 @@ static BOOL IGTClassHas(id o, NSString *part) {
 
 #pragma mark - Chats
 
-// 458: the Swift notes tray asks sessionUserDefaults (IGUserDefaults : IGScopedDefaults) whether the
-// "Introducing the Instagram map" sheet was seen; "Not now" doesn't always save it, so it came back each visit.
-%group MapIntro
+// 458: the Swift inbox asks sessionUserDefaults (IGUserDefaults : IGScopedDefaults) whether its intro sheets
+// ("Introducing the Instagram map", "Introducing instants") were seen; they kept coming back each visit.
+static NSSet *IGTInboxIntroKeys(void) {
+    static NSSet *keys;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        keys = [NSSet setWithObjects:@"friends_map_awareness_dialog_seen_key",
+                @"kIGQuickSnapWalkthroughNuxDirectDialogSeenKey", @"msh_quicksnap_consumption_nux_seen", nil];
+    });
+    return keys;
+}
+
+%group InboxIntros
 %hook IGScopedDefaults
 - (BOOL)boolForKey:(NSString *)key {
-    if ([key isEqualToString:@"friends_map_awareness_dialog_seen_key"] && IGTFlag(@"hideMapIntro")) return YES;
+    if ([IGTInboxIntroKeys() containsObject:key] && IGTFlag(@"hideInboxIntros")) return YES;
     return %orig;
 }
 %end
@@ -153,5 +163,5 @@ static BOOL IGTClassHas(id o, NSString *part) {
     if (IGTCanHook(objc_getClass("IGSearchBarSectionController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search")
         && IGTCanHook(objc_getClass("IGSearchBarWithFilterButtonController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search"))
         %init(MetaAISearch);
-    if (IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(boolForKey:), @"map intro")) %init(MapIntro);
+    if (IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(boolForKey:), @"inbox intro sheets")) %init(InboxIntros);
 }
