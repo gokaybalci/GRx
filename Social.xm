@@ -471,6 +471,21 @@ static void IGTMarkThreadsButton(id nav) {
         item.customView.hidden = YES;
     }
     IGTMarkThreadsButton(nav);
+    // Like Sparkle (built for 458): Instagram can rebuild the bar with a fresh Threads item (e.g. coming back
+    // from the background), so also take it out of the bar itself.
+    UINavigationItem *bar = [(UIViewController *)self navigationItem];
+    NSArray *items = bar.rightBarButtonItems;
+    NSIndexSet *threads = [items indexesOfObjectsPassingTest:^BOOL(UIBarButtonItem *it, NSUInteger i, BOOL *stop) {
+        if (it == item || (it.customView && objc_getAssociatedObject(it.customView, &kThreadsButtonKey))) return YES;
+        NSString *tag = [[NSString stringWithFormat:@"%@ %@ %@", it.accessibilityIdentifier, it.accessibilityLabel,
+                          it.customView.accessibilityIdentifier] lowercaseString];
+        return [tag containsString:@"threads"] || [tag containsString:@"barcelona"];
+    }];
+    if (threads.count) {
+        NSMutableArray *kept = [items mutableCopy];
+        [kept removeObjectsAtIndexes:threads];
+        bar.rightBarButtonItems = kept;
+    }
 }
 %end
 

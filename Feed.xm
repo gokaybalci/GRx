@@ -14,6 +14,11 @@
 @interface IGUFIButtonBarView : UIView @end
 @interface IGUFIInteractionCountsView : UIView @end
 @interface IGVideoPlayerFullScreenHintOverlay : NSObject @end
+@interface IGStoryAdsResponseParser : NSObject @end
+@interface IGSundialAdsResponseParser : NSObject @end
+@interface IGAdRequestPaginationHandler : NSObject @end
+@interface IGContextualFeedViewController : UIViewController @end
+@interface IGChainingFeedViewController : UIViewController @end
 
 static const NSInteger kDownloadButtonTag = 0x16C0;
 static char kReelMediaKey, kReelGestureKey;
@@ -91,6 +96,48 @@ static BOOL IGTHideFeedObject(id o) {
 - (BOOL)_isAdsFree {
     if (IGTHideAds(@"hideReelsAds")) return YES; // Instagram's own ad-free path
     return %orig;
+}
+%end
+%end
+
+// Ads stopped at the source, so ads from a cache or a resumed session can't slip past the list filters.
+// Sparkle (built for 458) empties the ad parsers; Regram stops the ad requests (458 moved that check here).
+%group AdSources
+%hook IGStoryAdsResponseParser
+- (id)parsedObjectFromResponse:(id)response {
+    return IGTHideAds(@"hideStoryAds") ? nil : %orig;
+}
+%end
+%hook IGSundialAdsResponseParser
+- (id)parsedObjectFromResponse:(id)response {
+    return IGTHideAds(@"hideReelsAds") ? nil : %orig;
+}
+%end
+%hook IGAdRequestPaginationHandler
+- (BOOL)_canFetchAdsForStoriesAdRequestWithAdRequestExtraInfo:(id)info paginationInfo:(id)page isHeadload:(BOOL)head isPrefetch:(BOOL)prefetch {
+    return IGTHideAds(@"hideStoryAds") ? NO : %orig;
+}
+- (BOOL)_canFetchAdsForSundialAdRequestWithIsHeadload:(BOOL)head allItems:(id)items seedItemId:(id)seed containerModule:(id)module
+    allowReusingOrganicItemsForFetchingAds:(BOOL)reuse adRequestExtraInfo:(id)info adRequestType:(NSInteger)type hostMediaId:(id)host {
+    return IGTHideAds(@"hideReelsAds") ? NO : %orig;
+}
+%end
+%end
+
+// Feeds opened from a post, profile or Explore (Sparkle filters these too).
+%group OtherFeedAds
+%hook IGContextualFeedViewController
+- (NSArray *)objectsForListAdapter:(id)adapter {
+    NSArray *objects = %orig;
+    if (!IGTHideAds(@"hideSponsoredFeed") || ![objects isKindOfClass:NSArray.class]) return objects;
+    return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) { return !IGTIsSponsored(o); }]];
+}
+%end
+%hook IGChainingFeedViewController
+- (NSArray *)objectsForListAdapter:(id)adapter {
+    NSArray *objects = %orig;
+    if (!IGTHideAds(@"hideSponsoredFeed") || ![objects isKindOfClass:NSArray.class]) return objects;
+    return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) { return !IGTIsSponsored(o); }]];
 }
 %end
 %end
@@ -481,6 +528,16 @@ static void IGTApplyPostButtons(UIView *bar) {
         %init(ExploreAds, IGExploreListKitDataSource = explore);
     if (IGTCanHook(objc_getClass("IGSundialFeedAdHandler"), @selector(_isAdsFree), @"reels ads"))
         %init(ReelsAds);
+    Class ads = objc_getClass("IGAdRequestPaginationHandler");
+    if (IGTCanHook(objc_getClass("IGStoryAdsResponseParser"), @selector(parsedObjectFromResponse:), @"ad sources")
+        && IGTCanHook(objc_getClass("IGSundialAdsResponseParser"), @selector(parsedObjectFromResponse:), @"ad sources")
+        && IGTCanHook(ads, @selector(_canFetchAdsForStoriesAdRequestWithAdRequestExtraInfo:paginationInfo:isHeadload:isPrefetch:), @"ad sources")
+        && IGTCanHook(ads, @selector(_canFetchAdsForSundialAdRequestWithIsHeadload:allItems:seedItemId:containerModule:allowReusingOrganicItemsForFetchingAds:adRequestExtraInfo:adRequestType:hostMediaId:), @"ad sources"))
+        %init(AdSources);
+    Class contextual = objc_getClass("_TtC30IGContextualFeedViewController30IGContextualFeedViewController");
+    Class chaining = objc_getClass("_TtC18IGPostChainingFeed28IGChainingFeedViewController");
+    if (IGTCanHook(contextual, @selector(objectsForListAdapter:), @"feed ads") && IGTCanHook(chaining, @selector(objectsForListAdapter:), @"feed ads"))
+        %init(OtherFeedAds, IGContextualFeedViewController = contextual, IGChainingFeedViewController = chaining);
     if (IGTCanHook(objc_getClass("IGFeedItemTextMediaAccessor"), @selector(isEligibleForMetaAIContextualEntrypoint), @"Meta AI"))
         %init(MetaAI);
     if (IGTCanHook(objc_getClass("IGFeedMediaPlaybackEligibility"),
