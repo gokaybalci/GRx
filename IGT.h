@@ -20,6 +20,40 @@ BOOL IGTFlag(NSString *key);
 NSString *IGTString(NSString *key);
 void IGTSet(NSString *key, id value);
 void IGTOpenSettings(void);
+// Settings pages (Pages/*.mm, one file per page). A page is an array of sections:
+//   @{ @"title", @"footer", @"items": @[item, ...] }
+// An item is a dictionary; what it has decides the row:
+//   key + default (BOOL)      → switch                 key + default + choices → pick one, shows the label
+//   key + default + color     → color well             page: IGTPageBlock     → opens a sub-page
+//   action: IGTActionBlock    → runs on tap            info: text             → "How It Works" row
+// Optional on any row: title, subtitle, icon (SF Symbol name), badge (@"New"), detail (IGTDetailBlock, gray
+// text before the chevron). Defaults are registered from every page, sub-pages included.
+typedef NSArray<NSArray<NSString *> *> *(^IGTChoices)(void); // rows of @[value, label]
+typedef NSArray<NSDictionary *> *(^IGTPageBlock)(void);
+typedef void (^IGTActionBlock)(UINavigationController *nav);
+typedef NSString *(^IGTDetailBlock)(void);
+NSString *IGTOnOff(NSString *key); // @"On" / @"Off" for a flag, for detail blocks
+UIViewController *IGTPageViewController(NSString *title, IGTPageBlock page); // push your own sub-pages with this
+void IGTExportSettings(UIViewController *from); // every setting as a .plist, saved to Files
+
+// One function per page; an empty array hides the page's row in the main menu.
+NSArray<NSDictionary *> *IGTPrivacyPage(void);
+NSArray<NSDictionary *> *IGTDownloadsPage(void);
+NSArray<NSDictionary *> *IGTAdsPage(void);
+NSArray<NSDictionary *> *IGTFiltersPage(void);
+NSArray<NSDictionary *> *IGTConfirmationsPage(void);
+NSArray<NSDictionary *> *IGTFeedPage(void);
+NSArray<NSDictionary *> *IGTReelsPage(void);
+NSArray<NSDictionary *> *IGTStoriesPage(void);
+NSArray<NSDictionary *> *IGTMessagesPage(void);
+NSArray<NSDictionary *> *IGTProfilesPage(void);
+NSArray<NSDictionary *> *IGTProfileAnalyzerPage(void);
+NSArray<NSDictionary *> *IGTStoriesArchivePage(void);
+NSArray<NSDictionary *> *IGTInterfacePage(void);
+NSArray<NSDictionary *> *IGTThemesPage(void);
+NSArray<NSDictionary *> *IGTGeneralPage(void);
+NSArray<NSDictionary *> *IGTAboutPage(void); // the "IGG" page: icon, backups, troubleshooting
+
 // Selected chat theme as @{background, accent} UIColors, or nil for Instagram's own.
 NSDictionary *IGTChatThemeColors(void);
 extern NSString *const IGTSettingsChangedNotification;

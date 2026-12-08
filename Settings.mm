@@ -1,152 +1,11 @@
-// Settings: schema (single source of truth for defaults and UI), storage, and the settings screen.
+// Settings: storage, the main menu, and the screen that draws every page. Each page's rows live in
+// Pages/<Name>.mm (see the page format in IGT.h).
 // Open it from the IGG button on your own profile, the launch banner, a Home-tab long-press,
 // or a 3-finger long-press anywhere.
 #import "IGT.h"
 
 NSString *const IGTSettingsChangedNotification = @"IGGSettingsChanged";
 static NSString *const kPrefix = @"igg.";
-
-typedef NSArray<NSArray<NSString *> *> *(^IGTChoices)(void); // rows of @[value, label]
-
-// Chat theme presets: id, label, background, accent.
-static NSArray<NSArray<NSString *> *> *IGTChatThemePresets(void) {
-    return @[
-        @[@"midnight", @"Midnight", @"#0B1020", @"#7C9CFF"],
-        @[@"ocean", @"Ocean", @"#0E3A4F", @"#4FD1C5"],
-        @[@"forest", @"Forest", @"#14261C", @"#7BD389"],
-        @[@"sunset", @"Sunset", @"#2B1320", @"#FF8A5B"],
-        @[@"rose", @"Rose", @"#FFF1F3", @"#E0497A"],
-        @[@"paper", @"Paper", @"#FAF7F0", @"#8A6D3B"],
-    ];
-}
-
-static NSArray<NSDictionary *> *IGTSchema(void) {
-    static NSArray *schema;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        IGTChoices appearance = ^{ return @[@[@"system", @"System"], @[@"light", @"Light"], @[@"dark", @"Dark"]]; };
-        IGTChoices fonts = ^{
-            NSMutableArray *rows = [NSMutableArray arrayWithObject:@[@"", @"System (default)"]];
-            for (NSString *f in [UIFont.familyNames sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)])
-                [rows addObject:@[f, f]];
-            return (NSArray *)rows;
-        };
-        IGTChoices icons = ^{
-            NSMutableArray *rows = [NSMutableArray arrayWithObject:@[@"", @"Default"]];
-            NSDictionary *alt = NSBundle.mainBundle.infoDictionary[@"CFBundleIcons"][@"CFBundleAlternateIcons"];
-            for (NSString *name in [alt.allKeys sortedArrayUsingSelector:@selector(localizedCaseInsensitiveCompare:)])
-                [rows addObject:@[name, name]];
-            return (NSArray *)rows;
-        };
-        IGTChoices speeds = ^{
-            return @[@[@"1", @"Normal"], @[@"1.25", @"1.25×"], @[@"1.5", @"1.5×"], @[@"1.75", @"1.75×"], @[@"2", @"2×"], @[@"0.75", @"0.75×"]];
-        };
-        IGTChoices qualities = ^{
-            return @[@[@"best", @"Best"], @[@"smaller", @"Smaller file"]];
-        };
-        IGTChoices reelLimits = ^{
-            return @[@[@"0", @"Off"], @[@"25", @"25 a day"], @[@"50", @"50 a day"], @[@"100", @"100 a day"], @[@"200", @"200 a day"]];
-        };
-        IGTChoices chatThemes = ^{
-            NSMutableArray *rows = [NSMutableArray arrayWithObject:@[@"default", @"Instagram default"]];
-            for (NSArray *p in IGTChatThemePresets()) [rows addObject:@[p[0], p[1]]];
-            [rows addObject:@[@"custom", @"Custom (colors below)"]];
-            return (NSArray *)rows;
-        };
-        // Defaults are the owner's preferences.
-        schema = @[
-            @{ @"title": @"Appearance",
-               @"footer": @"App font applies after you restart Instagram. Chat themes apply to chats you open next.",
-               @"items": @[
-                   @{ @"key": @"appearance", @"title": @"Light or dark", @"default": @"system", @"choices": appearance },
-                   @{ @"key": @"trueBlack", @"title": @"Pure black in dark mode", @"default": @YES },
-                   @{ @"key": @"appFont", @"title": @"App font", @"default": @"", @"choices": fonts },
-                   @{ @"key": @"googleFonts", @"title": @"Get more fonts", @"action": @YES },
-                   @{ @"key": @"appIcon", @"title": @"App icon", @"default": @"", @"choices": icons },
-                   @{ @"key": @"chatTheme", @"title": @"Chat theme", @"default": @"default", @"choices": chatThemes },
-                   @{ @"key": @"chatThemeBackground", @"title": @"Custom theme background", @"default": @"#101828", @"color": @YES },
-                   @{ @"key": @"chatThemeAccent", @"title": @"Custom theme accent", @"default": @"#8B5CF6", @"color": @YES },
-               ] },
-            @{ @"title": @"Feed",
-               @"items": @[
-                   @{ @"key": @"downloadButton", @"title": @"Download button (feed posts; long-press comment on reels)", @"default": @YES },
-                   @{ @"key": @"confirmDownloads", @"title": @"Ask before saving", @"default": @YES },
-                   @{ @"key": @"downloadQuality", @"title": @"Video quality", @"default": @"best", @"choices": qualities },
-                   @{ @"key": @"hideSponsoredFeed", @"title": @"Hide sponsored posts", @"default": @YES },
-                   @{ @"key": @"hideSuggestedUsers", @"title": @"Hide suggested accounts", @"default": @YES },
-                   @{ @"key": @"hideMetaAI", @"title": @"Hide Meta AI on posts", @"default": @YES },
-                   @{ @"key": @"copyComments", @"title": @"Long-press a comment to copy it", @"default": @YES },
-                   @{ @"key": @"disableFeedAutoplay", @"title": @"Don't autoplay videos", @"default": @NO },
-                   @{ @"key": @"confirmLikes", @"title": @"Confirm likes", @"default": @NO },
-                   @{ @"key": @"confirmReposts", @"title": @"Confirm reposts", @"default": @NO },
-               ] },
-            @{ @"title": @"Reels",
-               @"items": @[
-                   @{ @"key": @"hideReelsAds", @"title": @"Hide ads", @"default": @YES },
-                   @{ @"key": @"hideExploreAds", @"title": @"Hide ads in Explore", @"default": @YES },
-                   @{ @"key": @"reelsAutoAdvance", @"title": @"Play the next reel when one ends", @"default": @YES },
-                   @{ @"key": @"reelsDailyLimit", @"title": @"Daily reels limit", @"default": @"0", @"choices": reelLimits },
-                   @{ @"key": @"videoSpeed", @"title": @"Video speed (restart to apply)", @"default": @"1", @"choices": speeds },
-                   @{ @"key": @"confirmReelLikes", @"title": @"Confirm likes", @"default": @NO },
-               ] },
-            @{ @"title": @"Stories",
-               @"footer": @"With stories kept unseen, the eye button marks the story you're on as seen.",
-               @"items": @[
-                   @{ @"key": @"storyButtons", @"title": @"Download and mark-seen buttons", @"default": @YES },
-                   @{ @"key": @"noStorySeen", @"title": @"Don't mark stories seen", @"default": @YES },
-                   @{ @"key": @"markSeenOnStoryLike", @"title": @"Mark seen when I like", @"default": @YES },
-                   @{ @"key": @"hideStoryAds", @"title": @"Skip ads", @"default": @YES },
-                   @{ @"key": @"confirmStoryLikes", @"title": @"Confirm likes", @"default": @NO },
-               ] },
-            @{ @"title": @"Messages",
-               @"footer": @"To stop read receipts, use Instagram's own Settings › Messages › Read receipts.",
-               @"items": @[
-                   @{ @"key": @"hideTyping", @"title": @"Hide that I'm typing", @"default": @YES },
-                   @{ @"key": @"confirmCalls", @"title": @"Confirm calls", @"default": @YES },
-                   @{ @"key": @"hideChatCallButtons", @"title": @"Hide call buttons in chats", @"default": @YES },
-                   @{ @"key": @"hideBlendButton", @"title": @"Hide the Blend button", @"default": @YES },
-               ] },
-            @{ @"title": @"Threads",
-               @"items": @[
-                   @{ @"key": @"hideThreadsPosts", @"title": @"Hide Threads posts in the feed", @"default": @YES },
-                   @{ @"key": @"hideThreadsNotifications", @"title": @"Hide Threads notifications in Activity", @"default": @YES },
-                   @{ @"key": @"hideThreadsButton", @"title": @"Hide the Threads button on profiles", @"default": @YES },
-               ] },
-            @{ @"title": @"Profiles & links",
-               @"items": @[
-                   @{ @"key": @"profilePhotoZoom", @"title": @"Double-tap a profile photo to enlarge it", @"default": @YES },
-                   @{ @"key": @"openLinksInBrowser", @"title": @"Open web links in Safari", @"default": @YES },
-               ] },
-            @{ @"title": @"Followers",
-               @"footer": @"IGG checks your followers once a day while Instagram is open, slowly, like scrolling the list. Accounts over 10,000 followers can't be tracked. Nothing is sent anywhere.",
-               @"items": @[
-                   @{ @"key": @"followsYouLabel", @"title": @"Show \"Follows you\" on profiles", @"default": @YES },
-                   @{ @"key": @"followTracker", @"title": @"Track unfollowers", @"default": @YES },
-                   @{ @"key": @"followReport", @"title": @"Unfollowers and not following back", @"action": @YES },
-                   @{ @"key": @"followScanNow", @"title": @"Check now", @"action": @YES },
-                   @{ @"key": @"followReset", @"title": @"Reset follower data", @"action": @YES },
-               ] },
-            @{ @"title": @"Tab bar",
-               @"items": @[
-                   @{ @"key": @"hideTabExplore", @"title": @"Hide Explore", @"default": @NO },
-                   @{ @"key": @"hideTabReels", @"title": @"Hide Reels", @"default": @NO },
-                   @{ @"key": @"hideTabCreate", @"title": @"Hide Create", @"default": @NO },
-                   @{ @"key": @"hideTabInbox", @"title": @"Hide Messages", @"default": @NO },
-               ] },
-            @{ @"title": @"Debug",
-               @"footer": @"Share log sends IGG.log (skipped hooks, feed item types) to any app, e.g. AirDrop or Notes. Export settings saves your IGG settings as a .plist in Files.",
-               @"items": @[
-                   @{ @"key": @"hideBetaNag", @"title": @"Hide the TestFlight update screen", @"default": @YES },
-                   @{ @"key": @"keychainFix", @"title": @"Keep me logged in (keychain + app group fix)", @"default": @YES },
-                   @{ @"key": @"launchBanner", @"title": @"Show the IGG banner at launch", @"default": @NO },
-                   @{ @"key": @"debugLogging", @"title": @"Log screen changes and feed item types", @"default": @NO },
-                   @{ @"key": @"shareLog", @"title": @"Share log", @"action": @YES },
-                   @{ @"key": @"exportSettings", @"title": @"Export settings to Files", @"action": @YES },
-               ] },
-        ];
-    });
-    return schema;
-}
 
 static NSString *IGTKey(NSString *key) { return [kPrefix stringByAppendingString:key]; }
 
@@ -157,17 +16,7 @@ NSString *IGTString(NSString *key) {
     return [v isKindOfClass:NSString.class] ? v : @"";
 }
 
-NSDictionary *IGTChatThemeColors(void) {
-    NSString *theme = IGTString(@"chatTheme");
-    NSString *bg = nil, *accent = nil;
-    if ([theme isEqualToString:@"custom"]) {
-        bg = IGTString(@"chatThemeBackground");
-        accent = IGTString(@"chatThemeAccent");
-    }
-    for (NSArray *p in IGTChatThemePresets()) if ([p[0] isEqualToString:theme]) { bg = p[2]; accent = p[3]; }
-    UIColor *b = IGTColorFromHex(bg), *a = IGTColorFromHex(accent);
-    return (b && a) ? @{ @"background": b, @"accent": a } : nil;
-}
+NSString *IGTOnOff(NSString *key) { return IGTFlag(key) ? @"On" : @"Off"; }
 
 static void IGTApplyAppearance(UIWindow *w) {
     NSString *mode = IGTString(@"appearance");
@@ -193,81 +42,366 @@ void IGTSet(NSString *key, id value) {
     [NSNotificationCenter.defaultCenter postNotificationName:IGTSettingsChangedNotification object:key];
 }
 
-#pragma mark - Screens
+#pragma mark - Main menu
 
-@interface IGTChoiceController : UITableViewController
-@property (nonatomic, copy) NSString *key;
-@property (nonatomic, copy) NSArray<NSArray<NSString *> *> *rows;
+static NSDictionary *IGTMenuRow(NSString *title, NSString *icon, NSString *subtitle, IGTPageBlock page) {
+    NSMutableDictionary *row = [@{ @"title": title, @"icon": icon, @"page": [page copy] } mutableCopy];
+    if (subtitle) row[@"subtitle"] = subtitle;
+    return row;
+}
+
+static NSArray<NSDictionary *> *IGTRootPage(void) {
+    return @[
+        @{ @"items": @[
+            IGTMenuRow(@"Privacy", @"eye.slash", @"Seen receipts, typing, screenshots", ^{ return IGTPrivacyPage(); }),
+            IGTMenuRow(@"Downloads", @"arrow.down.circle", @"Action buttons, quality, auto-save", ^{ return IGTDownloadsPage(); }),
+            IGTMenuRow(@"Ads & Clutter", @"megaphone", @"Ads, suggestions, buttons you don't use", ^{ return IGTAdsPage(); }),
+            IGTMenuRow(@"Filters", @"line.3.horizontal.decrease.circle", @"Hide posts by date, AI label, words and more", ^{ return IGTFiltersPage(); }),
+            IGTMenuRow(@"Confirmations", @"hand.raised", @"Ask before likes, follows and calls", ^{ return IGTConfirmationsPage(); }),
+        ] },
+        @{ @"title": @"Instagram", @"items": @[
+            IGTMenuRow(@"Feed", @"rectangle.portrait", nil, ^{ return IGTFeedPage(); }),
+            IGTMenuRow(@"Reels", @"play.rectangle", nil, ^{ return IGTReelsPage(); }),
+            IGTMenuRow(@"Stories", @"circle.dashed", nil, ^{ return IGTStoriesPage(); }),
+            IGTMenuRow(@"Messages", @"paperplane", nil, ^{ return IGTMessagesPage(); }),
+        ] },
+        @{ @"title": @"People", @"items": @[
+            IGTMenuRow(@"Profiles", @"person", nil, ^{ return IGTProfilesPage(); }),
+            IGTMenuRow(@"Profile Analyzer", @"person.crop.square", nil, ^{ return IGTProfileAnalyzerPage(); }),
+            IGTMenuRow(@"Stories Archive", @"clock.arrow.circlepath", nil, ^{ return IGTStoriesArchivePage(); }),
+        ] },
+        @{ @"title": @"App", @"items": @[
+            IGTMenuRow(@"Interface", @"rectangle.3.group", nil, ^{ return IGTInterfacePage(); }),
+            IGTMenuRow(@"Themes", @"paintpalette", nil, ^{ return IGTThemesPage(); }),
+            IGTMenuRow(@"General", @"gearshape", nil, ^{ return IGTGeneralPage(); }),
+            IGTMenuRow(@"IGG", @"wrench.and.screwdriver", nil, ^{ return IGTAboutPage(); }),
+        ] },
+    ];
+}
+
+// Every item on every page, sub-pages included. Depth-limited: "See Also" rows link pages in cycles.
+static void IGTWalk(NSArray<NSDictionary *> *sections, NSString *pageTitle, int depth,
+                    void (^visit)(NSDictionary *item, NSString *pageTitle)) {
+    for (NSDictionary *section in sections)
+        for (NSDictionary *item in section[@"items"]) {
+            visit(item, pageTitle);
+            if (item[@"page"] && depth < 3) IGTWalk(((IGTPageBlock)item[@"page"])(), item[@"title"], depth + 1, visit);
+        }
+}
+
+void IGTExportSettings(UIViewController *from) {
+    NSMutableDictionary *settings = [NSMutableDictionary dictionary];
+    IGTWalk(IGTRootPage(), nil, 0, ^(NSDictionary *it, NSString *page) {
+        id v = it[@"default"] ? [NSUserDefaults.standardUserDefaults objectForKey:IGTKey(it[@"key"])] : nil;
+        if (v) settings[it[@"key"]] = v;
+    });
+    NSURL *url = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:@"IGG-settings.plist"];
+    NSError *err;
+    NSData *data = [NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListXMLFormat_v1_0 options:0 error:&err];
+    if (![data writeToURL:url options:NSDataWritingAtomic error:&err]) { IGTToast(err.localizedDescription); return; }
+    [from presentViewController:[[UIDocumentPickerViewController alloc] initForExportingURLs:@[url] asCopy:YES] animated:YES completion:nil];
+}
+
+#pragma mark - Look
+
+static UIColor *IGTRGB(uint32_t hex) {
+    return [UIColor colorWithRed:((hex >> 16) & 0xFF) / 255.0 green:((hex >> 8) & 0xFF) / 255.0 blue:(hex & 0xFF) / 255.0 alpha:1];
+}
+#define kIGTBackground IGTRGB(0x0E1115)
+#define kIGTCard IGTRGB(0x1C1F24)
+#define kIGTDim IGTRGB(0x8D9299)
+
+// Inset-grouped cell with Regram-style round cards: the table picks which corners, we pick the radius.
+@interface IGTCell : UITableViewCell
+@end
+@implementation IGTCell
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (self.layer.cornerRadius > 0) self.layer.cornerRadius = 26;
+}
 @end
 
-@implementation IGTChoiceController
-- (void)viewDidLoad { [super viewDidLoad]; self.tableView.backgroundColor = UIColor.blackColor; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return self.rows.count; }
-- (CGFloat)tableView:(UITableView *)tv heightForRowAtIndexPath:(NSIndexPath *)ip {
-    return [self.key isEqualToString:@"appIcon"] ? 64 : UITableViewAutomaticDimension;
+// Title with an optional gray "New" pill after it.
+static NSAttributedString *IGTRowTitle(NSString *title, NSString *badge, UIColor *color, UIFont *font) {
+    NSMutableAttributedString *s = [[NSMutableAttributedString alloc] initWithString:title ?: @""
+        attributes:@{ NSFontAttributeName: font, NSForegroundColorAttributeName: color }];
+    if (!badge.length) return s;
+    UIFont *pillFont = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    CGSize text = [badge sizeWithAttributes:@{ NSFontAttributeName: pillFont }];
+    CGSize size = CGSizeMake(ceil(text.width) + 16, ceil(text.height) + 6);
+    UIImage *pill = [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [IGTRGB(0x34383E) setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, size} cornerRadius:size.height / 2] fill];
+        [badge drawAtPoint:CGPointMake(8, 3) withAttributes:@{ NSFontAttributeName: pillFont, NSForegroundColorAttributeName: UIColor.whiteColor }];
+    }];
+    NSTextAttachment *a = [NSTextAttachment new];
+    a.image = pill;
+    a.bounds = CGRectMake(0, (font.capHeight - size.height) / 2, size.width, size.height);
+    [s appendAttributedString:[[NSAttributedString alloc] initWithString:@"  "]];
+    [s appendAttributedString:[NSAttributedString attributedStringWithAttachment:a]];
+    return s;
 }
-- (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-    NSArray<NSString *> *row = self.rows[ip.row];
-    cell.textLabel.text = row[1];
-    if ([self.key isEqualToString:@"appIcon"]) {
-        cell.imageView.image = IGTAppIconImage(row[0]);
-        cell.imageView.layer.cornerRadius = 9;
-        cell.imageView.clipsToBounds = YES;
+
+// Gray value text plus a chevron, as one accessory view.
+static UIView *IGTChevron(NSString *detail) {
+    UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"
+        withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]];
+    chevron.tintColor = kIGTDim;
+    UILabel *label = [UILabel new];
+    label.text = detail;
+    label.textColor = kIGTDim;
+    label.font = [UIFont systemFontOfSize:17];
+    [label sizeToFit];
+    CGFloat lw = MIN(label.bounds.size.width, 160), gap = detail.length ? 12 : 0;
+    CGFloat h = MAX(label.bounds.size.height, chevron.bounds.size.height);
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, lw + gap + chevron.bounds.size.width, h)];
+    label.frame = CGRectMake(0, (h - label.bounds.size.height) / 2, lw, label.bounds.size.height);
+    chevron.frame = CGRectMake(lw + gap, (h - chevron.bounds.size.height) / 2, chevron.bounds.size.width, chevron.bounds.size.height);
+    [box addSubview:label];
+    [box addSubview:chevron];
+    return box;
+}
+
+static UIBarButtonItem *IGTCircleButton(NSString *symbol, id target, SEL action) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+    [b setImage:[UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17
+        weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    b.tintColor = UIColor.whiteColor;
+    b.backgroundColor = kIGTCard;
+    b.layer.cornerRadius = 20;
+    b.layer.borderWidth = 1;
+    b.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    [b addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+    [b.widthAnchor constraintEqualToConstant:40].active = YES;
+    [b.heightAnchor constraintEqualToConstant:40].active = YES;
+    return [[UIBarButtonItem alloc] initWithCustomView:b];
+}
+
+static UILabel *IGTSectionLabel(NSString *text, BOOL header) {
+    UILabel *l = [UILabel new];
+    l.text = text;
+    l.numberOfLines = 0;
+    l.textColor = kIGTDim;
+    l.font = header ? [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold] : [UIFont systemFontOfSize:14];
+    return l;
+}
+
+#pragma mark - Page screen
+
+// A pick-one list for a choices item, as a page.
+static NSArray<NSDictionary *> *IGTChoicePage(NSDictionary *item) {
+    NSString *key = item[@"key"];
+    NSMutableArray *rows = [NSMutableArray array];
+    for (NSArray<NSString *> *c in ((IGTChoices)item[@"choices"])()) {
+        NSString *value = c[0];
+        NSMutableDictionary *row = [@{ @"title": c[1], @"check": @([value isEqualToString:IGTString(key)]),
+            @"action": [^(UINavigationController *nav) { IGTSet(key, value); [nav popViewControllerAnimated:YES]; } copy] } mutableCopy];
+        if ([key isEqualToString:@"appIcon"]) row[@"image"] = IGTAppIconImage(value) ?: [UIImage new];
+        if ([key isEqualToString:@"appFont"] && value.length) {
+            UIFontDescriptor *d = [UIFontDescriptor fontDescriptorWithFontAttributes:@{ UIFontDescriptorFamilyAttribute: value }];
+            row[@"font"] = [UIFont fontWithDescriptor:d size:17];
+        }
+        [rows addObject:row];
     }
-    if ([self.key isEqualToString:@"appFont"] && row[0].length) {
-        UIFontDescriptor *d = [UIFontDescriptor fontDescriptorWithFontAttributes:@{ UIFontDescriptorFamilyAttribute: row[0] }];
-        cell.textLabel.font = [UIFont fontWithDescriptor:d size:17];
-    }
-    cell.accessoryType = [row[0] isEqualToString:IGTString(self.key)] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
-    return cell;
+    return @[ @{ @"items": rows } ];
 }
-- (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
-    IGTSet(self.key, self.rows[ip.row][0]);
-    [self.navigationController popViewControllerAnimated:YES];
-}
+
+@interface IGTPageController : UIViewController <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
+@property (nonatomic, copy) IGTPageBlock page;
+@property (nonatomic, strong) UITableView *tableView;
+@property (nonatomic, copy) NSArray<NSDictionary *> *sections; // what's on screen now
+@property (nonatomic, copy) NSString *query;                    // main menu search
 @end
 
-@interface IGTSettingsController : UITableViewController
-@end
+@implementation IGTPageController
+- (BOOL)isRoot { return self.navigationController.viewControllers.firstObject == self; }
 
-@implementation IGTSettingsController
-- (instancetype)init {
-    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) self.title = @"IGG";
-    return self;
-}
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.tableView.backgroundColor = UIColor.blackColor; // OLED black
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone
-                                                                                           target:self action:@selector(done)];
+    self.view.backgroundColor = kIGTBackground;
+    self.viewRespectsSystemMinimumLayoutMargins = NO;
+    UITableView *tv = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleInsetGrouped];
+    tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    tv.backgroundColor = kIGTBackground;
+    tv.separatorColor = IGTRGB(0x2E3238);
+    tv.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 20, 0, 20);
+    tv.sectionHeaderTopPadding = 0;
+    tv.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
+    tv.dataSource = self;
+    tv.delegate = self;
+    [self.view addSubview:tv];
+    self.tableView = tv;
+    if (self.isRoot) {
+        self.navigationItem.leftBarButtonItem = IGTCircleButton(@"xmark", self, @selector(close));
+        [self addLogo];
+        [self addSearchBar];
+    } else {
+        self.navigationItem.hidesBackButton = YES;
+        self.navigationItem.leftBarButtonItem = IGTCircleButton(@"chevron.left", self, @selector(back));
+    }
 }
-- (void)done { [self dismissViewControllerAnimated:YES completion:nil]; }
-- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.tableView reloadData]; }
+- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (void)back { [self.navigationController popViewControllerAnimated:YES]; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self reload]; }
 
-- (NSDictionary *)itemAt:(NSIndexPath *)ip { return IGTSchema()[ip.section][@"items"][ip.row]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return IGTSchema().count; }
-- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return [IGTSchema()[s][@"items"] count]; }
-- (NSString *)tableView:(UITableView *)tv titleForHeaderInSection:(NSInteger)s { return IGTSchema()[s][@"title"]; }
-- (NSString *)tableView:(UITableView *)tv titleForFooterInSection:(NSInteger)s { return IGTSchema()[s][@"footer"]; }
+- (void)addLogo {
+    UIImage *icon = IGTAppIconImage(IGTString(@"appIcon")) ?: IGTAppIconImage(@"");
+    if (!icon) return;
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 120)];
+    UIImageView *iv = [[UIImageView alloc] initWithImage:icon];
+    iv.frame = CGRectMake(0, 16, 76, 76);
+    iv.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
+    iv.layer.cornerRadius = 18;
+    iv.layer.cornerCurve = kCACornerCurveContinuous;
+    iv.clipsToBounds = YES;
+    [header addSubview:iv];
+    iv.center = CGPointMake(self.view.bounds.size.width / 2, iv.center.y);
+    self.tableView.tableHeaderView = header;
+}
+
+- (void)addSearchBar {
+    UIVisualEffectView *bar = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+    bar.translatesAutoresizingMaskIntoConstraints = NO;
+    bar.layer.cornerRadius = 26;
+    bar.layer.borderWidth = 1;
+    bar.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    bar.clipsToBounds = YES;
+    UITextField *field = [UITextField new];
+    field.translatesAutoresizingMaskIntoConstraints = NO;
+    field.textColor = UIColor.whiteColor;
+    field.font = [UIFont systemFontOfSize:19];
+    field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search Settings"
+        attributes:@{ NSForegroundColorAttributeName: kIGTDim }];
+    field.returnKeyType = UIReturnKeySearch;
+    field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    field.autocorrectionType = UITextAutocorrectionTypeNo;
+    field.delegate = self;
+    UIImageView *glass = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"magnifyingglass"
+        withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightMedium]]];
+    glass.tintColor = UIColor.whiteColor;
+    glass.contentMode = UIViewContentModeLeft;
+    glass.frame = CGRectMake(0, 0, 36, 24);
+    field.leftView = glass;
+    field.leftViewMode = UITextFieldViewModeAlways;
+    [field addTarget:self action:@selector(searchChanged:) forControlEvents:UIControlEventEditingChanged];
+    [bar.contentView addSubview:field];
+    [self.view addSubview:bar];
+    [NSLayoutConstraint activateConstraints:@[
+        [bar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [bar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+        [bar.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor constant:-8],
+        [bar.heightAnchor constraintEqualToConstant:52],
+        [field.leadingAnchor constraintEqualToAnchor:bar.contentView.leadingAnchor constant:16],
+        [field.trailingAnchor constraintEqualToAnchor:bar.contentView.trailingAnchor constant:-12],
+        [field.topAnchor constraintEqualToAnchor:bar.contentView.topAnchor],
+        [field.bottomAnchor constraintEqualToAnchor:bar.contentView.bottomAnchor],
+    ]];
+    self.tableView.contentInset = UIEdgeInsetsMake(0, 0, 76, 0);
+}
+- (void)searchChanged:(UITextField *)field { self.query = field.text; [self reload]; }
+- (BOOL)textFieldShouldReturn:(UITextField *)field { [field resignFirstResponder]; return YES; }
+
+// Rows matching the search on every page, grouped under the page they're on.
+- (NSArray *)searchResults {
+    NSString *q = [self.query stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    NSMutableArray *order = [NSMutableArray array];
+    NSMutableDictionary<NSString *, NSMutableArray *> *byPage = [NSMutableDictionary dictionary];
+    NSMutableSet *seen = [NSMutableSet set];
+    IGTWalk(IGTRootPage(), @"", 0, ^(NSDictionary *item, NSString *page) {
+        NSString *text = [NSString stringWithFormat:@"%@ %@", item[@"title"] ?: @"", item[@"subtitle"] ?: @""];
+        NSString *id_ = [NSString stringWithFormat:@"%@/%@", item[@"key"] ?: page, item[@"title"]];
+        if (item[@"info"] || ![text localizedCaseInsensitiveContainsString:q] || [seen containsObject:id_]) return;
+        [seen addObject:id_];
+        if (!byPage[page]) { byPage[page] = [NSMutableArray array]; [order addObject:page]; }
+        [byPage[page] addObject:item];
+    });
+    NSMutableArray *sections = [NSMutableArray array];
+    for (NSString *page in order) [sections addObject:@{ @"title": page, @"items": byPage[page] }];
+    if (!sections.count) [sections addObject:@{ @"footer": @"No settings match.", @"items": @[] }];
+    return sections;
+}
+
+- (void)reload {
+    NSMutableArray *visible = [NSMutableArray array];
+    NSArray *source = self.query.length ? [self searchResults] : self.page();
+    for (NSDictionary *section in source) {
+        NSMutableDictionary *s = [section mutableCopy];
+        NSMutableArray *items = [NSMutableArray array];
+        for (NSDictionary *item in section[@"items"])
+            if (!item[@"page"] || [((IGTPageBlock)item[@"page"])() count]) [items addObject:item];
+        s[@"items"] = items;
+        if (items.count || s[@"footer"]) [visible addObject:s];
+    }
+    self.sections = visible;
+    [self.tableView reloadData];
+}
+
+- (NSDictionary *)itemAt:(NSIndexPath *)ip { return self.sections[ip.section][@"items"][ip.row]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tv { return self.sections.count; }
+- (NSInteger)tableView:(UITableView *)tv numberOfRowsInSection:(NSInteger)s { return [self.sections[s][@"items"] count]; }
+
+- (UIView *)sectionView:(NSString *)text header:(BOOL)header {
+    if (!text.length) return nil;
+    UIView *v = [UIView new];
+    UILabel *l = IGTSectionLabel(text, header);
+    l.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:l];
+    [NSLayoutConstraint activateConstraints:@[
+        [l.leadingAnchor constraintEqualToAnchor:v.leadingAnchor constant:38],
+        [l.trailingAnchor constraintEqualToAnchor:v.trailingAnchor constant:-38],
+        [l.topAnchor constraintEqualToAnchor:v.topAnchor constant:header ? 22 : 8],
+        [l.bottomAnchor constraintEqualToAnchor:v.bottomAnchor constant:header ? -10 : -4],
+    ]];
+    return v;
+}
+- (UIView *)tableView:(UITableView *)tv viewForHeaderInSection:(NSInteger)s { return [self sectionView:self.sections[s][@"title"] header:YES]; }
+- (UIView *)tableView:(UITableView *)tv viewForFooterInSection:(NSInteger)s { return [self sectionView:self.sections[s][@"footer"] header:NO]; }
+- (CGFloat)tableView:(UITableView *)tv heightForHeaderInSection:(NSInteger)s {
+    return [self.sections[s][@"title"] length] ? UITableViewAutomaticDimension : 20;
+}
+- (CGFloat)tableView:(UITableView *)tv heightForFooterInSection:(NSInteger)s {
+    return [self.sections[s][@"footer"] length] ? UITableViewAutomaticDimension : 12;
+}
+- (CGFloat)tableView:(UITableView *)tv estimatedHeightForHeaderInSection:(NSInteger)s { return 50; }
+- (CGFloat)tableView:(UITableView *)tv estimatedHeightForFooterInSection:(NSInteger)s { return 30; }
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     NSDictionary *item = [self itemAt:ip];
     NSString *key = item[@"key"];
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
-    cell.textLabel.text = item[@"title"];
-    cell.textLabel.numberOfLines = 0;
-    if (item[@"action"]) {
-        cell.textLabel.textColor = self.view.tintColor;
+    BOOL info = item[@"info"] != nil;
+    IGTCell *cell = [[IGTCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    cell.backgroundColor = kIGTCard;
+    cell.tintColor = UIColor.whiteColor;
+
+    UIListContentConfiguration *c = UIListContentConfiguration.subtitleCellConfiguration;
+    c.attributedText = IGTRowTitle(info ? @"How It Works" : item[@"title"], item[@"badge"],
+                                   info ? kIGTDim : UIColor.whiteColor, item[@"font"] ?: [UIFont systemFontOfSize:17]);
+    c.secondaryText = item[@"subtitle"];
+    c.secondaryTextProperties.font = [UIFont systemFontOfSize:13];
+    c.secondaryTextProperties.color = kIGTDim;
+    c.textToSecondaryTextVerticalPadding = 3;
+    c.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(13, 18, 13, 8);
+    NSString *icon = info ? @"info.circle" : item[@"icon"];
+    if (icon) {
+        c.image = [UIImage systemImageNamed:icon withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20]];
+        c.imageProperties.tintColor = info ? kIGTDim : UIColor.whiteColor;
+        c.imageProperties.reservedLayoutSize = CGSizeMake(28, 28);
+        c.imageToTextPadding = 18;
+    } else if (item[@"image"]) {
+        c.image = item[@"image"];
+        c.imageProperties.maximumSize = CGSizeMake(40, 40);
+        c.imageProperties.cornerRadius = 9;
+    }
+    cell.contentConfiguration = c;
+
+    if (item[@"check"]) {
+        cell.accessoryType = [item[@"check"] boolValue] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     } else if (item[@"choices"]) {
-        NSString *current = IGTString(key);
-        for (NSArray *row in ((IGTChoices)item[@"choices"])()) if ([row[0] isEqualToString:current]) cell.detailTextLabel.text = row[1];
-        if ([key isEqualToString:@"appIcon"]) {
-            cell.imageView.image = IGTAppIconImage(current);
-            cell.imageView.layer.cornerRadius = 7;
-            cell.imageView.clipsToBounds = YES;
-        }
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        NSString *label, *current = IGTString(key);
+        for (NSArray *row in ((IGTChoices)item[@"choices"])()) if ([row[0] isEqualToString:current]) label = row[1];
+        cell.accessoryView = IGTChevron(label);
+    } else if (item[@"page"] || item[@"action"] || info) {
+        cell.accessoryView = IGTChevron(item[@"detail"] ? ((IGTDetailBlock)item[@"detail"])() : nil);
     } else if (item[@"color"]) {
         UIColorWell *well = [[UIColorWell alloc] initWithFrame:CGRectMake(0, 0, 32, 32)];
         well.supportsAlpha = NO;
@@ -279,9 +413,13 @@ void IGTSet(NSString *key, id value) {
         }] forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = well;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    } else {
+    } else if (key) {
         UISwitch *sw = [UISwitch new];
         sw.on = IGTFlag(key);
+        sw.onTintColor = UIColor.whiteColor;
+        sw.thumbTintColor = IGTRGB(0x0B0B0C);
+        sw.backgroundColor = IGTRGB(0x4A4E55); // the off track
+        sw.layer.cornerRadius = sw.bounds.size.height / 2;
         __weak UISwitch *weakSwitch = sw;
         [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { IGTSet(key, @(weakSwitch.isOn)); }]
             forControlEvents:UIControlEventValueChanged];
@@ -294,55 +432,55 @@ void IGTSet(NSString *key, id value) {
 - (void)tableView:(UITableView *)tv didSelectRowAtIndexPath:(NSIndexPath *)ip {
     NSDictionary *item = [self itemAt:ip];
     [tv deselectRowAtIndexPath:ip animated:YES];
-    if ([item[@"key"] isEqualToString:@"shareLog"]) {
-        NSURL *log = IGTLogFileURL();
-        if (![NSFileManager.defaultManager fileExistsAtPath:log.path]) { IGTToast(@"No log yet"); return; }
-        UIActivityViewController *share = [[UIActivityViewController alloc] initWithActivityItems:@[log] applicationActivities:nil];
-        share.popoverPresentationController.sourceView = [tv cellForRowAtIndexPath:ip];
-        [self presentViewController:share animated:YES completion:nil];
-        return;
+    UINavigationController *nav = self.navigationController;
+    if (item[@"action"]) {
+        ((IGTActionBlock)item[@"action"])(nav);
+        if (item[@"check"]) return;
+        [self reload];
+    } else if (item[@"page"]) {
+        [nav pushViewController:IGTPageViewController(item[@"title"], item[@"page"]) animated:YES];
+    } else if (item[@"choices"]) {
+        [nav pushViewController:IGTPageViewController(item[@"title"], ^{ return IGTChoicePage(item); }) animated:YES];
+    } else if (item[@"info"]) {
+        NSString *text = item[@"info"];
+        [nav pushViewController:IGTPageViewController(@"How It Works", ^{ return @[ @{ @"footer": text, @"items": @[] } ]; }) animated:YES];
     }
-    if ([item[@"key"] isEqualToString:@"exportSettings"]) {
-        NSMutableDictionary *settings = [NSMutableDictionary dictionary];
-        for (NSDictionary *section in IGTSchema())
-            for (NSDictionary *it in section[@"items"]) {
-                id v = it[@"action"] ? nil : [NSUserDefaults.standardUserDefaults objectForKey:IGTKey(it[@"key"])];
-                if (v) settings[it[@"key"]] = v;
-            }
-        NSURL *url = [NSFileManager.defaultManager.temporaryDirectory URLByAppendingPathComponent:@"IGG-settings.plist"];
-        NSError *err;
-        NSData *data = [NSPropertyListSerialization dataWithPropertyList:settings format:NSPropertyListXMLFormat_v1_0 options:0 error:&err];
-        if (![data writeToURL:url options:NSDataWritingAtomic error:&err]) { IGTToast(err.localizedDescription); return; }
-        [self presentViewController:[[UIDocumentPickerViewController alloc] initForExportingURLs:@[url] asCopy:YES] animated:YES completion:nil];
-        return;
-    }
-    if ([item[@"key"] isEqualToString:@"googleFonts"]) {
-        [self.navigationController pushViewController:IGTGoogleFontsViewController() animated:YES];
-        return;
-    }
-    if ([item[@"key"] isEqualToString:@"followReport"]) { IGTShowFollowReport(self.navigationController); return; }
-    if ([item[@"key"] isEqualToString:@"followScanNow"]) { IGTRunFollowScan(YES); return; }
-    if ([item[@"key"] isEqualToString:@"followReset"]) {
-        IGTConfirm(@"Delete all saved follower scans?", @"Delete", ^{ IGTResetFollowData(); IGTToast(@"Follower data deleted"); });
-        return;
-    }
-    if (!item[@"choices"]) return;
-    IGTChoiceController *vc = [[IGTChoiceController alloc] initWithStyle:UITableViewStyleInsetGrouped];
-    vc.title = item[@"title"];
-    vc.key = item[@"key"];
-    vc.rows = ((IGTChoices)item[@"choices"])();
-    [self.navigationController pushViewController:vc animated:YES];
 }
+@end
+
+UIViewController *IGTPageViewController(NSString *title, IGTPageBlock page) {
+    IGTPageController *vc = [IGTPageController new];
+    vc.title = title;
+    vc.page = page;
+    return vc;
+}
+
+// Dark, flat bar with a centered bold title; swipe-back still works with our custom back button.
+@interface IGTSettingsNav : UINavigationController <UIGestureRecognizerDelegate>
+@end
+@implementation IGTSettingsNav
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    UINavigationBarAppearance *a = [UINavigationBarAppearance new];
+    [a configureWithOpaqueBackground];
+    a.backgroundColor = kIGTBackground;
+    a.shadowColor = nil;
+    a.titleTextAttributes = @{ NSForegroundColorAttributeName: UIColor.whiteColor,
+                               NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightBold] };
+    self.navigationBar.standardAppearance = a;
+    self.navigationBar.scrollEdgeAppearance = a;
+    self.navigationBar.compactAppearance = a;
+    self.interactivePopGestureRecognizer.delegate = self;
+}
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)g { return self.viewControllers.count > 1; }
 @end
 
 void IGTOpenSettings(void) {
     UIViewController *top = IGTTopViewController();
-    if (!top) return;
-    if ([top isKindOfClass:UINavigationController.class]
-        && [((UINavigationController *)top).viewControllers.firstObject isKindOfClass:IGTSettingsController.class]) return;
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:[IGTSettingsController new]];
-    nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark; // black background needs light text
-    [top presentViewController:nav animated:YES completion:nil];
+    if (!top || [top isKindOfClass:IGTSettingsNav.class]) return;
+    UIViewController *root = IGTPageViewController(@"IGG", ^{ return IGTRootPage(); });
+    [top presentViewController:[[IGTSettingsNav alloc] initWithRootViewController:root] animated:YES completion:nil];
 }
 
 #pragma mark - Startup
@@ -401,8 +539,9 @@ static void IGTSetUpWindow(UIWindow *w) {
 __attribute__((constructor)) static void IGTSettingsInit(void) {
     if (IGTIsExtension()) { IGTLog(@"loaded, IGG %s", IGG_VERSION); return; }
     NSMutableDictionary *defaults = [NSMutableDictionary dictionary];
-    for (NSDictionary *section in IGTSchema())
-        for (NSDictionary *item in section[@"items"]) if (item[@"default"]) defaults[IGTKey(item[@"key"])] = item[@"default"];
+    IGTWalk(IGTRootPage(), nil, 0, ^(NSDictionary *item, NSString *page) {
+        if (item[@"default"]) defaults[IGTKey(item[@"key"])] = item[@"default"];
+    });
     [NSUserDefaults.standardUserDefaults registerDefaults:defaults];
     [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil
                                                      queue:NSOperationQueue.mainQueue
