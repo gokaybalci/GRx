@@ -101,6 +101,9 @@ NSDictionary *IGTSettingsSnapshot(void) {
         id v = it[@"default"] ? [NSUserDefaults.standardUserDefaults objectForKey:IGTKey(it[@"key"])] : nil;
         if (v) settings[it[@"key"]] = v;
     });
+    // Saved themes aren't rows; back them up too (only when set, so restoring can't wipe another install's themes).
+    for (NSString *k in @[@"themes", @"currentTheme"])
+        if (IGTString(k).length) settings[k] = IGTString(k);
     return settings;
 }
 
@@ -657,6 +660,7 @@ __attribute__((constructor)) static void IGTSettingsInit(void) {
     IGTWalk(IGTRootPage(), nil, 0, ^(NSDictionary *item, NSString *page) {
         if (item[@"default"]) defaults[IGTKey(item[@"key"])] = item[@"default"];
     });
+    defaults[IGTKey(@"themes")] = defaults[IGTKey(@"currentTheme")] = @""; // lets restore accept the saved themes
     [NSUserDefaults.standardUserDefaults registerDefaults:defaults];
     [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification object:nil
                                                      queue:NSOperationQueue.mainQueue

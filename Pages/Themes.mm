@@ -54,7 +54,13 @@ static NSDictionary *IGTLiveValues(void) {
 static NSArray<NSDictionary *> *IGTUserThemes(void) {
     NSData *json = [IGTString(@"themes") dataUsingEncoding:NSUTF8StringEncoding];
     NSArray *saved = json.length ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
-    if ([saved isKindOfClass:NSArray.class] && saved.count) return saved;
+    // Saved themes can come back from a GRx account: keep only well-formed ones.
+    NSMutableArray *ok = [NSMutableArray array];
+    if ([saved isKindOfClass:NSArray.class])
+        for (NSDictionary *t in saved)
+            if ([t isKindOfClass:NSDictionary.class] && [t[@"id"] isKindOfClass:NSString.class]
+                && [t[@"name"] isKindOfClass:NSString.class] && [t[@"values"] isKindOfClass:NSDictionary.class]) [ok addObject:t];
+    if (ok.count) return ok;
     // Before any theme is saved, your current look is "My Theme".
     return @[ @{ @"id": @"my", @"name": @"My Theme", @"values": IGTLiveValues() } ];
 }
@@ -78,7 +84,11 @@ static void IGTUseTheme(NSDictionary *theme) {
     IGTSaveThemes(IGTUserThemes()); // keeps a not-yet-saved "My Theme" before leaving it
     NSDictionary *live = IGTLiveValues(), *values = theme[@"values"];
     gApplying = YES;
-    for (NSString *k in IGTThemeKeys()) if (values[k] && ![values[k] isEqual:live[k]]) IGTSet(k, values[k]); // unchanged icon: no iOS alert
+    for (NSString *k in IGTThemeKeys()) {
+        id v = values[k];
+        BOOL typed = [k isEqualToString:@"trueBlack"] ? [v isKindOfClass:NSNumber.class] : [v isKindOfClass:NSString.class];
+        if (typed && ![v isEqual:live[k]]) IGTSet(k, v); // unchanged icon: no iOS alert
+    }
     gApplying = NO;
     IGTSet(@"currentTheme", theme[@"id"]);
 }
