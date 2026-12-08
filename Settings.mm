@@ -74,7 +74,7 @@ static NSArray<NSDictionary *> *IGTRootPage(void) {
         ] },
         @{ @"title": @"App", @"items": @[
             IGTMenuRow(@"Interface", @"rectangle.3.group", nil, ^{ return IGTInterfacePage(); }),
-            IGTMenuRow(@"Themes", @"paintpalette", nil, ^{ return IGTThemesPage(); }),
+            @{ @"title": @"Themes", @"icon": @"paintpalette", @"page": [^{ return IGTThemesPage(); } copy], @"detail": [^{ return IGTCurrentThemeName(); } copy] },
             IGTMenuRow(@"General", @"gearshape", nil, ^{ return IGTGeneralPage(); }),
             IGTMenuRow(@"IGG", @"wrench.and.screwdriver", nil, ^{ return IGTAboutPage(); }),
         ] },
@@ -369,6 +369,21 @@ static NSArray<NSDictionary *> *IGTChoicePage(NSDictionary *item) {
 
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     NSDictionary *item = [self itemAt:ip];
+    if (item[@"view"]) { // a whole custom view, no card
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        cell.backgroundColor = UIColor.clearColor;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        UIView *v = ((IGTViewBlock)item[@"view"])(self.navigationController);
+        v.translatesAutoresizingMaskIntoConstraints = NO;
+        [cell.contentView addSubview:v];
+        [NSLayoutConstraint activateConstraints:@[
+            [v.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor],
+            [v.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor],
+            [v.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor],
+            [v.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
+        ]];
+        return cell;
+    }
     NSString *key = item[@"key"];
     BOOL info = item[@"info"] != nil;
     IGTCell *cell = [[IGTCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];

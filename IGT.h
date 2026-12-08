@@ -151,3 +151,12 @@ NSDictionary *IGTProfileAnalyzerRow(NSDictionary *menuRow); // main-menu row tha
 // Instagram's IGUserSession, from any view controller holding one (Follows.xm); nil before the UI is up.
 // Stories Archive (Archive.xm): the saved-stories screen.
 void IGTOpenStoriesArchive(UINavigationController *nav);
+// A row that is a whole custom view, drawn without a card: item @"view": IGTViewBlock (Settings.mm).
+typedef UIView *(^IGTViewBlock)(UINavigationController *nav);
+// Themes (Pages/Themes.mm): name of the theme in use, for the main menu.
+NSString *IGTCurrentThemeName(void);
+// Files (Fonts.mm): the system file picker; `types` are UTTypes, `picked` gets local copies.
+void IGTPickFiles(UIViewController *from, NSArray *types, BOOL multiple, void (^picked)(NSArray<NSURL *> *urls));
+// Imports .ttf/.otf files into IGG's font library and makes the last one the app font.
+void IGTImportFonts(UIViewController *from, void (^done)(void));
+extern BOOL gIGTKeyboardHooked; // Appearance.xm: the "keyboard" setting works on this iOS

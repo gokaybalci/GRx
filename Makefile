@@ -9,7 +9,7 @@ IGG_FILES = Tweak.xm Clutter.xm Privacy.xm Stories.xm Feed.xm Reels.xm Social.xm
 IGG_CFLAGS = -fobjc-arc -DIGG_VERSION='"$(shell grep -oP "^Version: \K.*" control)"'
 # Font server with its token, e.g. IGG_FONT_SERVER=https://igg.gokay.homes/<TOKEN> make …; empty = Google Fonts only.
 IGG_CFLAGS += -DIGG_FONT_SERVER='"$(IGG_FONT_SERVER)"'
-IGG_FRAMEWORKS = UIKit Foundation Photos AVFoundation Security CoreText
+IGG_FRAMEWORKS = UIKit Foundation Photos AVFoundation Security CoreText UniformTypeIdentifiers
 # Sideloading has no Substrate/ElleKit: hook with the ObjC runtime and don't link CydiaSubstrate.
 IGG_LOGOS_DEFAULT_GENERATOR = internal
 
