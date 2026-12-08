@@ -52,7 +52,13 @@ static void IGTRestoreSettings(NSURL *url) {
     NSData *data = [NSData dataWithContentsOfURL:url];
     if (scoped) [url stopAccessingSecurityScopedResource];
     id plist = data ? [NSPropertyListSerialization propertyListWithData:data options:0 format:NULL error:nil] : nil;
-    if (![plist isKindOfClass:NSDictionary.class]) { IGTToast(@"That isn't an GRx settings file"); return; }
+    int restored = IGTApplySettings(plist);
+    IGTToast(restored < 0 ? @"That isn't a GRx settings file"
+             : restored ? [NSString stringWithFormat:@"Restored %d settings", restored] : @"No GRx settings in that file");
+}
+
+int IGTApplySettings(id plist) {
+    if (![plist isKindOfClass:NSDictionary.class]) return -1;
     // Only settings this GRx knows, with the right type: a file from another version or app can't plant junk.
     NSDictionary *defaults = IGTSettingDefaults();
     __block int restored = 0;
@@ -62,7 +68,7 @@ static void IGTRestoreSettings(NSURL *url) {
         if (![v isEqual:[NSUserDefaults.standardUserDefaults objectForKey:[@"grx." stringByAppendingString:k]]]) IGTSet(k, v);
         restored++;
     }];
-    IGTToast(restored ? [NSString stringWithFormat:@"Restored %d settings", restored] : @"No GRx settings in that file");
+    return restored;
 }
 
 @interface IGTRestorePicker : NSObject <UIDocumentPickerDelegate>

@@ -32,7 +32,9 @@ GRX_FONT_SERVER=https://grx.gokay.homes/<TOKEN> THEOS=~/theos make clean package
 ```
 Output: `.theos/obj/GRx.dylib` (this is what goes into the IPA) and a `.deb` in `packages/`.
 `GRX_FONT_SERVER` (the server's token URL, see `grx-repo`) puts your server's fonts at the top of
-Settings › Get more fonts. Leave it out and that page shows Google Fonts only.
+Settings › Get more fonts. Leave it out and that page shows Google Fonts only. It is also the server GRx
+accounts (Settings › Account) talk to; set `GRX_ACCOUNT_SERVER=https://…/<TOKEN>` to use a different one.
+Without either, the Account page only says the build has no server.
 
 ### 3. (New Instagram version only) Check the hooks still fit
 ```bash
