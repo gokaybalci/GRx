@@ -42,8 +42,10 @@ static void IGTFetchNext(void);
 static void IGTCommitViewers(NSString *mediaId, NSArray *fresh) {
     NSMutableDictionary *story = IGTStories()[mediaId];
     if (!story) return;
-    NSSet *before = [NSSet setWithArray:[story[@"viewers"] valueForKey:@"firstObject"] ?: @[]];
-    NSSet *have = [NSSet setWithArray:[fresh valueForKey:@"firstObject"]];
+    // Not valueForKey:@"firstObject": on an array of arrays KVC forwards the key into the inner arrays' strings and throws.
+    NSMutableSet *before = [NSMutableSet set], *have = [NSMutableSet set];
+    for (NSArray *v in story[@"viewers"]) [before addObject:v.firstObject];
+    for (NSArray *v in fresh) [have addObject:v.firstObject];
     NSMutableArray *merged = [fresh mutableCopy], *names = [NSMutableArray array];
     for (NSArray *v in story[@"viewers"]) if (![have containsObject:v.firstObject]) [merged addObject:v];
     NSUInteger added = 0;

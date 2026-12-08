@@ -166,6 +166,19 @@ static BOOL IGTHoldStorySeen(id media) {
         (unsigned long)watched.count, (unsigned long)gWatchedOwners.count, (unsigned long)found, (unsigned long)seenCount,
         items.count > 1 ? NSStringFromClass([items[1] class]) : @"none"];
     if (![line isEqualToString:last]) { last = line; IGTLog(@"%@", line); }
+    // No reference tweak has this feature, so the keys are checked against real items: logged once if nothing matched.
+    static BOOL keysLogged;
+    if (!found && items.count > 1 && gWatchedOwners.count > 1 && !keysLogged) {
+        keysLogged = YES;
+        NSMutableArray *seen = [NSMutableArray array];
+        for (NSUInteger i = 1; i < MIN(items.count, 4); i++) {
+            id pk = IGTSafeValue(items[i], @"pk"), author = IGTSafeValue(items[i], @"authorId");
+            [seen addObject:[NSString stringWithFormat:@"pk %@ %@, authorId %@ %@, diff %@", [pk class], pk, [author class], author,
+                                IGTGet(items[i], @selector(diffIdentifier))]];
+        }
+        IGTLog(@"story tray keys: held %@; tray %@", [gWatchedOwners.allObjects componentsJoinedByString:@","],
+               [seen componentsJoinedByString:@" | "]);
+    }
     if (!watched.count) return items;
     NSUInteger at = rest.count;
     for (NSUInteger i = 1; i < rest.count; i++) if (IGTGetBool(rest[i], @selector(isReelSeen))) { at = i; break; }
