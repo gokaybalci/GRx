@@ -80,6 +80,7 @@ NSString *IGTHexFromColor(UIColor *color);
 
 void IGTShowImage(UIImage *image);
 UIImage *IGTPillImage(void);
+UIImage *IGTPillOutlineImage(void);
 UIButton *IGTPillButton(NSString *label, void (^tap)(void));
 UIImage *IGTAppIconImage(NSString *name);
 NSString *IGTLongestText(UIView *root);
