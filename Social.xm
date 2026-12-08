@@ -417,21 +417,28 @@ static BOOL IGTIsThreadsItem(id o) {
 // Sparkle's way (458): only the profile screen's own layout/appear is hooked. The Threads item comes out of the
 // bar, and any "profile-app-switch-button" / "Switch to Threads" view is hidden. Nothing that re-lays out the
 // bar on every pass (that looped and kept the profile from loading in 0.9.17).
+// A nil label must count as "" (as in Sparkle): [nil rangeOfString:] is location 0, which matched every unlabeled
+// view, so 0.9.17/0.9.18 hid the whole profile and emptied the bar.
 static BOOL IGTIsThreadsSwitchView(UIView *view) {
     return [view.accessibilityIdentifier isEqualToString:@"profile-app-switch-button"]
-        || [view.accessibilityLabel rangeOfString:@"switch to threads" options:NSCaseInsensitiveSearch].location != NSNotFound;
+        || [(view.accessibilityLabel ?: @"") rangeOfString:@"switch to threads" options:NSCaseInsensitiveSearch].location != NSNotFound;
 }
 
+// Sparkle's bar-item test: the identifier anywhere in the first 40 views of the item's custom view.
 static BOOL IGTIsThreadsSwitch(UIView *view) {
     if (!view) return NO;
-    if (IGTIsThreadsSwitchView(view)) return YES;
-    for (UIView *sub in view.subviews) if (IGTIsThreadsSwitch(sub)) return YES;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:view];
+    for (NSUInteger i = 0; i < queue.count && i < 40; i++) {
+        if ([queue[i].accessibilityIdentifier isEqualToString:@"profile-app-switch-button"]) return YES;
+        [queue addObjectsFromArray:queue[i].subviews];
+    }
     return NO;
 }
 
-static void IGTHideThreadsSwitchIn(UIView *view) {
+static void IGTHideThreadsSwitchIn(UIView *view, NSUInteger depth) {
+    if (depth >= 40) return; // Sparkle's limit
     for (UIView *sub in view.subviews) {
-        if (!IGTIsThreadsSwitchView(sub)) IGTHideThreadsSwitchIn(sub);
+        if (!IGTIsThreadsSwitchView(sub)) IGTHideThreadsSwitchIn(sub, depth + 1);
         else if (!sub.hidden || sub.alpha != 0) { sub.hidden = YES; sub.alpha = 0; }
     }
 }
@@ -448,8 +455,8 @@ static void IGTHideThreadsOnProfile(IGProfileViewController *self) {
         [kept removeObjectAtIndex:i];
         bar.rightBarButtonItems = kept;
     }
-    IGTHideThreadsSwitchIn(self.view);
-    IGTHideThreadsSwitchIn([(UIViewController *)self navigationController].navigationBar);
+    IGTHideThreadsSwitchIn(self.view, 0);
+    IGTHideThreadsSwitchIn([(UIViewController *)self navigationController].navigationBar, 0);
 }
 
 %group ThreadsButton
