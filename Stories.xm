@@ -341,10 +341,16 @@ static void IGTUpdateStory(UIViewController *vc, id media) {
     id media = IGTStoryMedia(item);
     if ([self isViewLoaded]) IGTUpdateStory(self, media);
     if (!IGTHideAds(@"hideStoryAds")) return;
-    BOOL sponsored = IGTStoryIsAd(item) || IGTStoryIsAd(media);
+    // 458 focuses a whole reel (IGStoryViewerViewModel), not a story: check the story on screen, and the reel's
+    // items. Only a reel made of ads counts, so a friend's reel with one ad slotted in isn't skipped whole.
+    id current = [self respondsToSelector:@selector(currentStoryItem)] ? [(id<IGTMediaLike>)self currentStoryItem] : nil;
+    NSArray *items = IGTArray(item, @"items");
+    BOOL allAds = items.count > 0;
+    for (id it in items) if (!IGTStoryIsAd(it) && !IGTStoryIsAd(IGTStoryMedia(it))) { allAds = NO; break; }
+    BOOL sponsored = IGTStoryIsAd(item) || IGTStoryIsAd(media) || IGTStoryIsAd(current) || IGTStoryIsAd(IGTStoryMedia(current)) || allAds;
     static NSMutableSet *logged;
     if (!logged) logged = [NSMutableSet set];
-    NSString *type = [NSString stringWithFormat:@"%@/%@", [item class], [media class]];
+    NSString *type = [NSString stringWithFormat:@"%@/%@/%@", [item class], [current class], [items.firstObject class]];
     if (![logged containsObject:type]) { [logged addObject:type]; IGTLog(@"story item type: %@%@", type, sponsored ? @" (ad)" : @""); }
     if (!sponsored || ![self respondsToSelector:@selector(advancePastLastItemWithNavigationAction:)]) return;
     IGTLog(@"skipping sponsored story");
