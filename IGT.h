@@ -125,3 +125,6 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// Filters (Filters.xm): a newline-separated list setting (hidden words, hidden accounts), trimmed, empties dropped.
+NSArray<NSString *> *IGTFilterList(NSString *key);
