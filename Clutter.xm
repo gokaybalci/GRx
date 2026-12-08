@@ -11,6 +11,7 @@
 @interface IGExploreListKitDataSource : NSObject @end
 @interface IGSearchBarSectionController : NSObject @end
 @interface IGSearchBarWithFilterButtonController : NSObject @end
+@interface IGScopedDefaults : NSObject @end
 
 static BOOL IGTClassHas(id o, NSString *part) {
     return o && [NSStringFromClass([o class]) rangeOfString:part].location != NSNotFound;
@@ -114,6 +115,29 @@ static BOOL IGTClassHas(id o, NSString *part) {
 %end
 %end
 
+#pragma mark - Chats
+
+// 458: the Swift inbox asks sessionUserDefaults (IGUserDefaults : IGScopedDefaults) whether its intro sheets
+// ("Introducing the Instagram map", "Introducing instants") were seen; they kept coming back each visit.
+static NSSet *IGTInboxIntroKeys(void) {
+    static NSSet *keys;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        keys = [NSSet setWithObjects:@"friends_map_awareness_dialog_seen_key",
+                @"kIGQuickSnapWalkthroughNuxDirectDialogSeenKey", @"msh_quicksnap_consumption_nux_seen", nil];
+    });
+    return keys;
+}
+
+%group InboxIntros
+%hook IGScopedDefaults
+- (BOOL)boolForKey:(NSString *)key {
+    if ([IGTInboxIntroKeys() containsObject:key] && IGTFlag(@"hideInboxIntros")) return YES;
+    return %orig;
+}
+%end
+%end
+
 %ctor {
     if (IGTIsExtension()) return;
     Class viewer = objc_getClass("IGStoryViewerViewController");
@@ -139,4 +163,5 @@ static BOOL IGTClassHas(id o, NSString *part) {
     if (IGTCanHook(objc_getClass("IGSearchBarSectionController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search")
         && IGTCanHook(objc_getClass("IGSearchBarWithFilterButtonController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search"))
         %init(MetaAISearch);
+    if (IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(boolForKey:), @"inbox intro sheets")) %init(InboxIntros);
 }
