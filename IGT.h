@@ -140,3 +140,5 @@ void IGTOpenUnsentLog(UINavigationController *nav);
 // Downloads page (Downloader.mm, Follows.xm): the audio page's track via the share sheet; the logged-in IGUserSession.
 void IGTDownloadAudio(NSURL *url, NSString *title);
 id IGTFindUserSession(void);
+// Profiles (Follows.xm): whether `pk` was in your followers at IGG's last follower check; nil if never checked.
+NSNumber *IGTTrackedFollower(NSString *pk);

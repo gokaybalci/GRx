@@ -73,6 +73,12 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
     IGTLog(@"follow scan saved: %@ (%lu users)", name, (unsigned long)scan.count);
 }
 
+NSNumber *IGTTrackedFollower(NSString *pk) {
+    NSDictionary *followers = IGTFollowEntry(@"Followers")[@"snapshot"];
+    if (!pk.length || ![followers isKindOfClass:NSDictionary.class]) return nil;
+    return @(followers[pk] != nil);
+}
+
 #pragma mark - Scanner
 
 // Instagram's paginated user-list loader (verified in 458.0.0).

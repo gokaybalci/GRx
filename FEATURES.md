@@ -84,7 +84,10 @@ Features grouped by area.
 
 ## Profiles
 - ➕ "Follows you" status on profiles and in lists
-- ✅ Double-tap a profile photo to enlarge and save it (`profilePhotoZoom`)
+- ✅ Hold a profile photo to see it full size and save it (`profilePhotoZoom`, off by default)
+- ✅ Action button at the top of profiles: profile info, view/save the HD profile picture, copy username/name/bio/ID/link, share (`profileActionButton`, `profileActionTap`)
+- ✅ Follow label style (`followLabelStyle`) and the label in followers & following lists (`followsYouLabelLists`)
+- ✅ Profile spoofing: your own name, counts and badge, on this device only (`profileSpoof`)
 - ➕ Action button: download posts, copy URL
 - ➕ Follow confirmation
 - ➕ Grid info overlay (date, likes, comments, views, reposts, shares)
