@@ -4,6 +4,7 @@
 #import <AVFoundation/AVFoundation.h>
 
 @interface IGStoryViewerViewController : UIViewController @end
+@interface IGStoryFullscreenOverlayView : UIView @end
 @interface IGStoryViewersListViewController : UIViewController @end
 @interface IGStoryTextEntryViewController : UIViewController @end
 @interface IGMusicStickerEditor : UIViewController @end
@@ -361,6 +362,34 @@ static void IGTUpdateStory(UIViewController *vc, id media) {
 %end
 %end
 
+#pragma mark - Story overlay
+
+// 458 doesn't always call viewDidAppear/updateFocusedModelItem when stories open from the tray, so (like Sparkle)
+// GRx refreshes from the story overlay's layout, which runs for every story shown.
+static __weak UIViewController *gActiveViewer;
+static char kShownMediaKey;
+
+UIViewController *IGTActiveStoryViewer(void) { return gActiveViewer; }
+
+%group StoryOverlay
+%hook IGStoryFullscreenOverlayView
+- (void)layoutSubviews {
+    %orig;
+    UIResponder *r = self;
+    Class viewer = objc_getClass("IGStoryViewerViewController");
+    while (r && ![r isKindOfClass:viewer]) r = r.nextResponder;
+    UIViewController *vc = (UIViewController *)r;
+    if (!vc) return;
+    gActiveViewer = vc;
+    id media = IGTCurrentStoryMedia(vc);
+    if (media == objc_getAssociatedObject(vc, &kShownMediaKey) && [vc.view viewWithTag:kStoryButtonsTag]) return;
+    objc_setAssociatedObject(vc, &kShownMediaKey, media, OBJC_ASSOCIATION_ASSIGN); // only compared, never used
+    IGTUpdateStory(vc, media);
+    IGTArchiveReel(vc);
+}
+%end
+%end
+
 #pragma mark - Hide story comments
 
 %group StoryComments
@@ -634,6 +663,8 @@ static void IGTAddColorButton(UIViewController *vc, BOOL gradients, void (^apply
     if (IGTCanHook(viewer, @selector(viewDidAppear:), @"story buttons")
         && IGTCanHook(viewer, @selector(updateFocusedModelItem:), @"story ads")
         && IGTCanHook(viewer, @selector(advancePastLastItemWithNavigationAction:), @"story ads")) %init(StoryViewer);
+
+    if (IGTCanHook(objc_getClass("IGStoryFullscreenOverlayView"), @selector(layoutSubviews), @"story overlay")) %init(StoryOverlay);
 
     Class comments = objc_getClass("_TtC15IGStoryComments31IGStoryCommentExperimentHelpers");
     if (IGTCanHook(object_getClass(comments), @selector(storyCommentConsumptionIsEnabledWithLauncherSet:), @"hide story comments"))

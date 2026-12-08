@@ -99,6 +99,10 @@ id IGTSafeValue(id obj, NSString *key); // KVC that returns nil instead of throw
 
 // Stories (Privacy.xm): mark the story most recently kept unseen as seen.
 void IGTMarkCurrentStorySeen(BOOL quiet);
+// Stories (Stories.xm): the story viewer on screen, found from the story overlay (458 skips the viewer's own callbacks).
+UIViewController *IGTActiveStoryViewer(void);
+// Stories Archive (Archive.xm): saves your own stories in the reel the viewer shows.
+void IGTArchiveReel(UIViewController *viewer);
 
 // Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items), as the Downloads page says.
 void IGTDownloadMedia(id media);

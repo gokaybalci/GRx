@@ -189,16 +189,16 @@ static void IGTRecordStory(id item, id session) {
     if (now - [story[@"taken"] doubleValue] < 48 * 3600 && now - [story[@"updated"] doubleValue] > 60) IGTQueueViewers(mediaId);
 }
 
-%group ArchiveViewer
-%hook IGStoryViewerViewController
-- (void)updateFocusedModelItem:(id)model {
-    %orig;
-    // 458 passes the whole reel (IGStoryViewerViewModel: owner + items), like Regram reads from _focusedModelItem.
-    id items = IGTSafeValue(model, @"items");
-    for (id item in [items isKindOfClass:NSArray.class] ? items : (model ? @[model] : @[])) IGTRecordStory(item, IGTIvar(self, "_userSession"));
+// The viewer's reel (IGStoryViewerViewModel: owner + items), like Regram reads from _focusedModelItem.
+// Called from the story overlay (Stories.xm) each time a new story shows.
+void IGTArchiveReel(UIViewController *viewer) {
+    if (!IGTFlag(@"keepStoryViewers")) return;
+    id model = IGTSafeValue(viewer, @"focusedModelItem");
+    id items = IGTSafeValue(model, @"mediaItems") ?: IGTSafeValue(model, @"items");
+    id session = IGTIvar(viewer, "_userSession") ?: IGTFindUserSession();
+    for (id item in [items isKindOfClass:NSArray.class] ? items : @[]) IGTRecordStory(item, session);
+    IGTRecordStory(IGTSafeValue(viewer, @"currentStoryItem"), session); // in case the reel model is stale
 }
-%end
-%end
 
 #pragma mark - Archive screens
 
@@ -284,8 +284,6 @@ void IGTOpenStoriesArchive(UINavigationController *nav) {
 
 %ctor {
     if (IGTIsExtension()) return;
-    if (IGTCanHook(objc_getClass("IGStoryViewerViewController"), @selector(updateFocusedModelItem:), @"stories archive"))
-        %init(ArchiveViewer);
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil
                                                      queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ IGTRefreshRecentStories(); });

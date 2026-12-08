@@ -102,6 +102,10 @@ static NSDictionary *IGTAccountPayload(void) {
 
 static void IGTReload(UINavigationController *nav) { [nav.topViewController viewWillAppear:NO]; }
 
+// The server's "updated" this install last saved or restored. Not a settings row, so it never syncs; a reinstall clears it.
+static NSString *const kAppliedKey = @"grx.accountApplied";
+static void IGTSetApplied(NSNumber *updated) { [NSUserDefaults.standardUserDefaults setObject:updated forKey:kAppliedKey]; }
+
 static NSString *IGTLastSaved(void) {
     if (!gLastSavedAsked) {
         gLastSavedAsked = YES;
@@ -123,7 +127,7 @@ static void IGTUpload(BOOL quiet, UINavigationController *nav) {
     if (!quiet) IGTAccountSaveFollows();
     IGTAPI(@"PUT", @"settings", IGTAccountPayload(), ^(NSDictionary *reply, NSString *error) {
         if (error) IGTLog(@"account: save failed: %@", error);
-        else gLastSaved = [reply[@"updated"] isKindOfClass:NSNumber.class] ? reply[@"updated"] : @(NSDate.date.timeIntervalSince1970);
+        else IGTSetApplied(gLastSaved = [reply[@"updated"] isKindOfClass:NSNumber.class] ? reply[@"updated"] : @(NSDate.date.timeIntervalSince1970));
         if (nav) IGTReload(nav);
         if (error || !quiet) IGTToast(error ? [@"Couldn't save settings: " stringByAppendingString:error] : @"Settings saved to your account");
     });
@@ -139,18 +143,30 @@ void IGTAccountSaveFollows(void) {
 
 static BOOL gRestoring; // applying the account's settings must not upload them straight back
 
-static void IGTRestore(void) {
+// Automatic (after logging in, and on launch): only when the account has a save this install hasn't applied, and quietly unless it restores.
+static void IGTRestore(BOOL automatic) {
+    if (automatic && !IGTSession()) return;
     IGTAPI(@"GET", @"settings", nil, ^(NSDictionary *reply, NSString *error) {
+        NSNumber *updated = [reply[@"updated"] isKindOfClass:NSNumber.class] ? reply[@"updated"] : nil;
+        if (automatic && (error || updated.doubleValue <= [NSUserDefaults.standardUserDefaults doubleForKey:kAppliedKey])) return;
         if (error) { IGTToast(error); return; }
         NSDictionary *payload = reply[@"settings"];
-        if (![payload isKindOfClass:NSDictionary.class]) { IGTToast(@"No settings saved in this account yet"); return; }
+        if (![payload isKindOfClass:NSDictionary.class]) { if (!automatic) IGTToast(@"No settings saved in this account yet"); return; }
+        if (updated) IGTSetApplied(gLastSaved = updated);
         NSMutableDictionary *settings = [payload[@"settings"] isKindOfClass:NSDictionary.class] ? [payload[@"settings"] mutableCopy] : nil;
         [settings removeObjectForKey:@"accountAutoSync"];
         gRestoring = YES;
         int restored = IGTApplySettings(settings);
         gRestoring = NO;
-        IGTToast(restored > 0 ? [NSString stringWithFormat:@"Restored %d settings", restored] : @"No GRx settings in this account");
+        if (automatic && restored > 0) IGTToast([NSString stringWithFormat:@"Restored %d settings from your GRx account", restored]);
+        else if (!automatic) IGTToast(restored > 0 ? [NSString stringWithFormat:@"Restored %d settings", restored] : @"No GRx settings in this account");
+        if (!automatic) return;
+        IGTAPI(@"GET", @"follows", nil, ^(NSDictionary *reply, NSString *error) {
+            NSDictionary *follows = reply[@"follows"];
+            if ([follows isKindOfClass:NSDictionary.class] && !IGTFollowScanRunning()) IGTReplaceFollowData(follows);
+        });
     });
+    if (automatic) return; // follows come with the settings above
     IGTAPI(@"GET", @"follows", nil, ^(NSDictionary *reply, NSString *error) {
         NSDictionary *follows = reply[@"follows"];
         if ([follows isKindOfClass:NSDictionary.class] && !IGTFollowScanRunning()) IGTReplaceFollowData(follows);
@@ -168,6 +184,11 @@ __attribute__((constructor)) static void IGTAccountInit(void) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
             if (mine == generation) IGTUpload(YES, nil);
         });
+    }];
+    // A new install (or one another phone saved over) picks up the account's latest save once Instagram is up.
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *n) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ IGTRestore(YES); });
     }];
 }
 
@@ -207,6 +228,7 @@ static void IGTAskCredentials(UINavigationController *nav, BOOL signup) {
             IGTSaveSession(name, token);
             IGTToast([NSString stringWithFormat:@"Logged in as %@", name]);
             IGTReload(nav);
+            IGTRestore(YES);
         });
     }]];
     [nav presentViewController:alert animated:YES completion:nil];
@@ -236,7 +258,7 @@ NSArray<NSDictionary *> *IGTAccountPage(void) {
                 [^(UINavigationController *nav) { IGTUpload(NO, nav); } copy], @"action", IGTLastSaved(), @"subtitle", nil], // no subtitle until the server answers
             @{ @"title": @"Restore from Account", @"icon": @"icloud.and.arrow.down",
                @"action": [^(UINavigationController *nav) {
-                   IGTConfirm(@"Replace this install's GRx settings and follower scans with your account's?", @"Restore", ^{ IGTRestore(); });
+                   IGTConfirm(@"Replace this install's GRx settings and follower scans with your account's?", @"Restore", ^{ IGTRestore(NO); });
                } copy] },
         ] },
         @{ @"footer": @"Saves to your account a few seconds after you change a setting.", @"items": @[

@@ -2,7 +2,7 @@
 #import "IGT.h"
 #import <objc/message.h>
 
-@interface IGStoryViewerViewController : UIViewController @end
+@interface IGMainStoryTrayDataSource : NSObject @end
 @interface IGStoryViewerItemSeenReporter : NSObject
 - (void)reportSeenItem:(id)item sectionController:(id)sectionController;
 @end
@@ -58,6 +58,7 @@ static void IGTPrivacyRecentAdd(NSString *key, NSString *id_, NSString *name) {
 }
 
 static id IGTGet(id obj, SEL sel) { return [obj respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(obj, sel) : nil; }
+static BOOL IGTGetBool(id obj, SEL sel) { return [obj respondsToSelector:sel] && ((BOOL (*)(id, SEL))objc_msgSend)(obj, sel); }
 
 static NSString *IGTText(id v) {
     if ([v isKindOfClass:NSString.class]) return v;
@@ -71,8 +72,9 @@ static NSString *IGTText(id v) {
 // The eye button, a like or a reply replays it to mark the story seen on purpose.
 static __weak IGStoryViewerItemSeenReporter *gPendingReporter;
 static __weak id gPendingReportItem, gPendingReportSection;
-static __weak UIViewController *gStoryViewer;
 static BOOL gBypassSeenBlock;
+// Owners (pk) whose story was held back this launch; the tray moves them back (Remember Watched Stories off).
+static NSMutableSet<NSString *> *gWatchedOwners;
 
 void IGTMarkCurrentStorySeen(BOOL quiet) {
     IGStoryViewerItemSeenReporter *reporter = gPendingReporter;
@@ -92,13 +94,13 @@ void IGTMarkCurrentStorySeen(BOOL quiet) {
 
 // The story on screen as an IGMedia (the item is either one or a wrapper exposing -media).
 static id IGTCurrentStoryMedia(void) {
-    id item = IGTGet(gStoryViewer, @selector(currentStoryItem));
+    id item = IGTGet(IGTActiveStoryViewer(), @selector(currentStoryItem));
     return [item isKindOfClass:objc_getClass("IGMedia")] ? item : IGTGet(item, @selector(media));
 }
 
 // Shows the story as watched on this phone only: Instagram's local seen-state store, which drives the tray rings.
 static void IGTRememberStoryLocally(id media, NSString *reelPK) {
-    id store = IGTGet(IGTGet(gStoryViewer, @selector(userSession)), @selector(storySeenStateStore));
+    id store = IGTGet(IGTFindUserSession(), @selector(storySeenStateStore));
     id date = IGTSafeValue(media, @"takenAtDate");
     if (!reelPK || ![date isKindOfClass:NSDate.class]
         || ![store respondsToSelector:@selector(setLatestSeenMediaDateFromLocalView:forReelPK:)]) return;
@@ -118,6 +120,7 @@ static BOOL IGTHoldStorySeen(id media) {
     static BOOL logged;
     if (!logged) { logged = YES; IGTLog(@"story seen held back (first this launch)"); }
     if (IGTFlag(@"rememberWatchedStories")) IGTRememberStoryLocally(media, pk);
+    else if (pk) [gWatchedOwners ?: (gWatchedOwners = [NSMutableSet set]) addObject:pk];
     return YES;
 }
 
@@ -133,11 +136,24 @@ static BOOL IGTHoldStorySeen(id media) {
 %end
 %end
 
-%group StoryViewer
-%hook IGStoryViewerViewController
-- (void)viewDidAppear:(BOOL)animated {
-    %orig;
-    gStoryViewer = self;
+// Watched-but-unseen reels go to the end of the unseen part of the tray, keeping their ring, as if Instagram knew.
+%group StoryTray
+%hook IGMainStoryTrayDataSource
+- (id)allItemsForTrayUsingCachedValue:(BOOL)cached {
+    NSArray *items = %orig;
+    if (!gWatchedOwners.count || ![items isKindOfClass:NSArray.class] || !IGTFlag(@"noStorySeen") || IGTFlag(@"rememberWatchedStories")) return items;
+    NSMutableArray *rest = [NSMutableArray array], *watched = [NSMutableArray array];
+    for (id it in items) {
+        BOOL seen = IGTGetBool(it, @selector(isReelSeen));
+        NSString *pk = IGTText(IGTSafeValue(it, @"pk"));
+        BOOL move = it != items.firstObject && !seen && pk && [gWatchedOwners containsObject:pk]; // first is your own story
+        [move ? watched : rest addObject:it];
+    }
+    if (!watched.count) return items;
+    NSUInteger at = rest.count;
+    for (NSUInteger i = 1; i < rest.count; i++) if (IGTGetBool(rest[i], @selector(isReelSeen))) { at = i; break; }
+    [rest insertObjects:watched atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(at, watched.count)]];
+    return rest;
 }
 %end
 %end
@@ -300,8 +316,8 @@ static NSString *IGTCleanLink(NSString *text) {
     Class reporter = objc_getClass("_TtC29IGStoryViewerItemSeenReporter29IGStoryViewerItemSeenReporter") ?: objc_getClass("IGStoryViewerItemSeenReporter");
     if (IGTCanHook(reporter, @selector(reportSeenItem:sectionController:), @"story seen"))
         %init(StorySeen, IGStoryViewerItemSeenReporter = reporter);
-    if (IGTCanHook(objc_getClass("IGStoryViewerViewController"), @selector(viewDidAppear:), @"story seen owner"))
-        %init(StoryViewer);
+    Class tray = objc_getClass("_TtC25IGMainStoryTrayDataSource25IGMainStoryTrayDataSource");
+    if (IGTCanHook(tray, @selector(allItemsForTrayUsingCachedValue:), @"story tray order")) %init(StoryTray, IGMainStoryTrayDataSource = tray);
     Class reply = objc_getClass("_TtC31IGStoryViewerMessageSendService31IGStoryViewerMessageSendService");
     if (IGTCanHook(reply, @selector(sendMessageWithText:quickReaction:giphyModel:suggestedGiphy:storeSticker:sendAttributionEntryPoint:), @"story reply seen")
         && IGTCanHook(reply, @selector(sendVoiceMessageWithUrl:waveform:duration:aiVoiceEffectApplied:), @"story reply seen"))
