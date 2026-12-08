@@ -28,8 +28,8 @@ Features grouped by area.
 - ✅ Download button on stories (`storyButtons`)
 - ➕ Repost, expand; movable buttons; button look (blur, solid, glass)
 - ✅ Don't mark stories seen (`noStorySeen`)
-- ✅ Eye button marks the current story seen (`storyButtons`); mark seen when I like (`markSeenOnStoryLike`)
-- ➕ Include/exclude lists; mark seen on reply; local "seen" tracking
+- ✅ Eye button marks the current story seen (`storyButtons`); mark seen when I like or reply (`markSeenOnStoryLike`, `markSeenOnStoryReply`)
+- ✅ Always mark seen for chosen accounts (`storyAlwaysSeen`); remember watched stories on this phone (`rememberWatchedStories`)
 - ➕ Stop auto-advance; next story after like
 - ➕ Detailed time format
 - ➕ Mentions button
@@ -62,8 +62,8 @@ Features grouped by area.
 - ⛔ Open password-locked reels (bypasses a lock the poster set)
 
 ## Messages (DMs)
-- ✅ DM read receipts off: Instagram's own Settings → Messages → Read receipts (no hook needed)
-- ➕ Mark messages seen manually per chat; seen button; send seen when I type, reply or react; leave chat after seen
+- ✅ Mark messages seen myself (`dmSeenMode`); eye button in chats (`dmSeenButton`); always send seen in chosen chats (`dmAlwaysSeen`); send seen when I send (`dmSeenOnSend`)
+- ➕ Send seen when I type or react; leave chat after seen
 - ✅ Hide that I'm typing, all chats (`hideTyping`)
 - ➕ Typing shown only in selected chats
 - ✅ Confirm audio and video calls (`confirmCalls`)
@@ -78,7 +78,7 @@ Features grouped by area.
 - ➕ Chat filters; accurate last-active date; block swipe-up into disappearing mode
 - ➕ Instants: action button, upload from gallery, disable Instants, confirmations, mark seen manually
 - ⛔ Keep unsent messages, unsent-message alerts and logs, removed-reaction alerts (keeps what others chose to delete)
-- ⛔ Allow view-once and Instants screenshots, open saved view-once media, save media in disappearing chats, auto-save view-once and Instants (defeats the sender's privacy choice)
+- ⛔ Allow view-once and Instants screenshots, open saved view-once media, save media in disappearing chats, auto-save view-once and Instants, hide screenshot alerts (defeats the sender's privacy choice)
 - ⛔ Activity tracker: watch selected people's online, typing and seen status in the background with logs and alerts (tracks other people)
 - ⛔ Call recording with auto-record (recording without consent; illegal in many places)
 
@@ -105,7 +105,8 @@ Features grouped by area.
 - ✅ Hide the Threads button in the profile top bar (`hideThreadsButton`)
 - ➕ Chats: hide flag and label buttons, active bar, suggestions, AI chat button, QuickSnap
 - ➕ Hide UFI buttons; hide the repost button
-- ➕ Hide in-app message, activity and other-account banners
+- ✅ Hide in-app message, activity and other-account banners (`hideMessageBanners`, `hideActivityBanners`, `hideOtherAccountBanners`)
+- ✅ Remove tracking from copied Instagram links (`cleanCopiedLinks`)
 - ✅ Light or dark override (`appearance`); pure black in dark mode (`trueBlack`)
 - ✅ App icon switcher: ten IGG icons that replace Instagram's (`appIcon`; `icons/`, `tools/make_icons.py`)
 - ✅ App font: any installed font family, app-wide (`appFont`)

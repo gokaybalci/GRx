@@ -130,3 +130,7 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 id IGTReelMedia(UIView *view);
 // Ads (Pages/Ads.mm): YES when Hide All Ads is on or this place's own ad switch is.
 BOOL IGTHideAds(NSString *key);
+// Privacy lists (Privacy.xm): chosen entries as id → name (nil name removes), and recently seen [id, name] pairs, newest first.
+NSDictionary<NSString *, NSString *> *IGTPrivacyList(NSString *key);
+void IGTPrivacyListSet(NSString *key, NSString *id_, NSString *name);
+NSArray<NSArray<NSString *> *> *IGTPrivacyRecent(NSString *key);
