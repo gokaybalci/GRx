@@ -262,6 +262,8 @@ static char kHeaderTapKey;
     self.tableView = tv;
     if (self.isRoot) {
         self.navigationItem.leftBarButtonItem = IGTCircleButton(@"xmark", self, @selector(close));
+        self.navigationItem.rightBarButtonItem = IGTCircleButton(@"arrow.clockwise", self, @selector(restartInstagram));
+        self.navigationItem.rightBarButtonItem.accessibilityLabel = @"Restart Instagram";
         [self addLogo];
         [self addSearchBar];
     } else {
@@ -270,6 +272,15 @@ static char kHeaderTapKey;
     }
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+// iOS won't let an app relaunch itself: go to the Home Screen, then quit, so the next tap starts it fresh.
+- (void)restartInstagram {
+    IGTConfirm(@"Close Instagram so your changes apply? Open it again from the Home Screen.", @"Close Instagram", ^{
+        [NSUserDefaults.standardUserDefaults synchronize];
+        UIApplication *app = UIApplication.sharedApplication;
+        if ([app respondsToSelector:@selector(suspend)]) [app performSelector:@selector(suspend)];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
+    });
+}
 - (void)back { [self.navigationController popViewControllerAnimated:YES]; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self reload]; }
 
