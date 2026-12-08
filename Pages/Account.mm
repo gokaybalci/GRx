@@ -1,5 +1,5 @@
 // The "Account" page: a GRx account on the grx-repo server (api/ under its token path) keeps a copy of your
-// settings, so another install can restore them. Nothing is sent until you log in. The session token lives in
+// settings and Profile Analyzer's follower scans, so another install can restore them. Nothing is sent until you log in. The session token lives in
 // the Keychain; the settings payload is IGTSettingsSnapshot() and restoring goes through IGTApplySettings().
 #import "../IGT.h"
 #import <Security/Security.h>
@@ -109,11 +109,20 @@ static NSString *IGTLastSaved(void) {
 
 static void IGTUpload(BOOL quiet, UINavigationController *nav) {
     if (!IGTSession()) return;
+    if (!quiet) IGTAccountSaveFollows();
     IGTAPI(@"PUT", @"settings", IGTAccountPayload(), ^(NSDictionary *reply, NSString *error) {
         if (error) IGTLog(@"account: save failed: %@", error);
         else [NSUserDefaults.standardUserDefaults setObject:[NSDate date] forKey:kLastSaved];
         if (nav) IGTReload(nav);
         if (error || !quiet) IGTToast(error ? [@"Couldn't save settings: " stringByAppendingString:error] : @"Settings saved to your account");
+    });
+}
+
+// Follower scans go to their own api/follows blob: up to a few MB, so only after a scan or a manual save.
+void IGTAccountSaveFollows(void) {
+    if (!IGTSession() || !IGTFollowScanCount()) return;
+    IGTAPI(@"PUT", @"follows", IGTFollowData(), ^(NSDictionary *reply, NSString *error) {
+        if (error) IGTLog(@"account: follows save failed: %@", error);
     });
 }
 
@@ -130,6 +139,10 @@ static void IGTRestore(void) {
         int restored = IGTApplySettings(settings);
         gRestoring = NO;
         IGTToast(restored > 0 ? [NSString stringWithFormat:@"Restored %d settings", restored] : @"No GRx settings in this account");
+    });
+    IGTAPI(@"GET", @"follows", nil, ^(NSDictionary *reply, NSString *error) {
+        NSDictionary *follows = reply[@"follows"];
+        if ([follows isKindOfClass:NSDictionary.class] && !IGTFollowScanRunning()) IGTReplaceFollowData(follows);
     });
 }
 
@@ -195,7 +208,7 @@ NSArray<NSDictionary *> *IGTAccountPage(void) {
     NSString *host = [NSURL URLWithString:server].host ?: server;
     NSString *user = IGTAccountName();
     if (!user) return @[
-        @{ @"footer": [NSString stringWithFormat:@"A GRx account keeps a copy of your GRx settings on %@, so you can restore them "
+        @{ @"footer": [NSString stringWithFormat:@"A GRx account keeps a copy of your GRx settings and follower scans on %@, so you can restore them "
                                                    "on another install. Nothing is sent until you log in.", host],
            @"items": @[
             @{ @"title": @"Log In", @"icon": @"person.crop.circle",
@@ -206,13 +219,13 @@ NSArray<NSDictionary *> *IGTAccountPage(void) {
     ];
     return @[
         @{ @"title": [NSString stringWithFormat:@"Logged in as %@", user],
-           @"footer": @"Saving replaces what your account had. Restoring replaces this install's GRx settings.",
+           @"footer": @"Saving replaces what your account had. Restoring replaces this install's GRx settings and follower scans. Follower scans also save after each scan.",
            @"items": @[
             @{ @"title": @"Save Settings to Account", @"subtitle": IGTLastSaved(), @"icon": @"icloud.and.arrow.up",
                @"action": [^(UINavigationController *nav) { IGTUpload(NO, nav); } copy] },
             @{ @"title": @"Restore from Account", @"icon": @"icloud.and.arrow.down",
                @"action": [^(UINavigationController *nav) {
-                   IGTConfirm(@"Replace this install's GRx settings with your account's?", @"Restore", ^{ IGTRestore(); });
+                   IGTConfirm(@"Replace this install's GRx settings and follower scans with your account's?", @"Restore", ^{ IGTRestore(); });
                } copy] },
         ] },
         @{ @"footer": @"Saves to your account a few seconds after you change a setting.", @"items": @[

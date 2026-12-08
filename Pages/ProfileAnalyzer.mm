@@ -5,7 +5,7 @@
 
 NSArray<NSDictionary *> *IGTProfileAnalyzerPage(void) {
     return @[
-        @{ @"footer": @"GRx checks your followers once a day while Instagram is open, slowly, like scrolling the list. Accounts over 10,000 followers can't be tracked. Nothing is sent anywhere.",
+        @{ @"footer": @"GRx checks your followers once a day while Instagram is open, slowly, like scrolling the list. Accounts over 10,000 followers can't be tracked. Scans stay on this phone unless you log in to a GRx account (Settings › Account), which backs them up.",
            @"items": @[
             @{ @"key": @"followTracker", @"title": @"Track Unfollowers", @"default": @YES },
             @{ @"title": @"Reset Follower Data", @"action": [^(UINavigationController *nav) {
@@ -463,7 +463,7 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
     [scan addAction:[UIAction actionWithHandler:^(UIAction *a) { IGTRunFollowScan(YES); }] forControlEvents:UIControlEventTouchUpInside];
     [self.stack addArrangedSubview:scan];
 
-    NSString *note = running ? @"Loading your lists slowly, like scrolling them. You can leave this screen."
+    NSString *note = running ? [NSString stringWithFormat:@"%@\nLoading slowly, like scrolling. You can leave this screen.", IGTFollowScanProgress() ?: @"Starting"]
                    : date ? [@"Scanned " stringByAppendingString:IGTPAWhen(date)] : @"Not scanned yet";
     UILabel *label = IGTPALabel(note, [UIFont systemFontOfSize:16], kPADim);
     label.textAlignment = NSTextAlignmentCenter;
