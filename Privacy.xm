@@ -155,6 +155,8 @@ static BOOL IGTHoldStorySeen(id media) {
         BOOL move = it != items.firstObject && !seen && pk && [gWatchedOwners containsObject:pk]; // first is your own story
         [move ? watched : rest addObject:it];
     }
+    static BOOL logged;
+    if (!logged) { logged = YES; IGTLog(@"story tray: %lu watched of %lu owners held back", (unsigned long)watched.count, (unsigned long)gWatchedOwners.count); }
     if (!watched.count) return items;
     NSUInteger at = rest.count;
     for (NSUInteger i = 1; i < rest.count; i++) if (IGTGetBool(rest[i], @selector(isReelSeen))) { at = i; break; }

@@ -189,11 +189,11 @@ static void IGTRecordStory(id item, id session) {
     if (now - [story[@"taken"] doubleValue] < 48 * 3600 && now - [story[@"updated"] doubleValue] > 60) IGTQueueViewers(mediaId);
 }
 
-// The viewer's reel (IGStoryViewerViewModel: owner + items), like Regram reads from _focusedModelItem.
-// Called from the story overlay (Stories.xm) each time a new story shows.
-void IGTArchiveReel(UIViewController *viewer) {
+// The reel (IGStoryViewerViewModel: owner + items): the viewer's focusedModelItem (as Regram reads it) or the
+// section controller's viewModel. Called from the story overlay (Stories.xm) each time a new story shows.
+void IGTArchiveReel(id viewer) {
     if (!IGTFlag(@"keepStoryViewers")) return;
-    id model = IGTSafeValue(viewer, @"focusedModelItem");
+    id model = IGTSafeValue(viewer, @"focusedModelItem") ?: IGTSafeValue(viewer, @"viewModel");
     id items = IGTSafeValue(model, @"mediaItems") ?: IGTSafeValue(model, @"items");
     id session = IGTIvar(viewer, "_userSession") ?: IGTFindUserSession();
     for (id item in [items isKindOfClass:NSArray.class] ? items : @[]) IGTRecordStory(item, session);

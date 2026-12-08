@@ -130,14 +130,15 @@ static void IGTExpandMedia(id<IGTMediaLike> media) {
     }] resume];
 }
 
-static id IGTCurrentStoryMedia(UIViewController *vc) {
+// source: the story's section controller or the viewer; both answer currentStoryItem.
+static id IGTCurrentStoryMedia(id vc) {
     id item = [vc respondsToSelector:@selector(currentStoryItem)] ? [(id<IGTMediaLike>)vc currentStoryItem] : nil;
     return IGTStoryMedia(item);
 }
 
 // Customize Menu: the action button opens a menu, or runs one action straight away.
-static void IGTConfigureActionButton(UIButton *b, UIViewController *vc) {
-    __weak UIViewController *weakVC = vc;
+static void IGTConfigureActionButton(UIButton *b, id vc) {
+    __weak id weakVC = vc;
     UIAction *download = [UIAction actionWithTitle:@"Download" image:[UIImage systemImageNamed:@"arrow.down.circle"] identifier:nil
                                            handler:^(UIAction *a) { IGTDownloadMedia(IGTCurrentStoryMedia(weakVC)); }];
     UIAction *expand = [UIAction actionWithTitle:@"Expand" image:[UIImage systemImageNamed:@"arrow.up.left.and.arrow.down.right"] identifier:nil
@@ -147,7 +148,7 @@ static void IGTConfigureActionButton(UIButton *b, UIViewController *vc) {
     b.showsMenuAsPrimaryAction = !([tap isEqualToString:@"download"] || [tap isEqualToString:@"expand"]);
 }
 
-static void IGTActionButtonTapped(UIViewController *vc) {
+static void IGTActionButtonTapped(id vc) {
     // Only reached when the menu isn't the primary action.
     if ([IGTString(@"storyActionTap") isEqualToString:@"expand"]) IGTExpandMedia(IGTCurrentStoryMedia(vc));
     else IGTDownloadMedia(IGTCurrentStoryMedia(vc));
@@ -285,10 +286,10 @@ static void IGTUpdateStoryOverlay(UIView *root, id media) {
 }
 
 // root: the story overlay; the buttons go on it, as Sparkle's do, so they show whichever controller holds it.
-static void IGTUpdateStory(UIViewController *vc, UIView *root, id media) {
+static void IGTUpdateStory(id vc, UIView *root, id media) {
     UIStackView *stack = (UIStackView *)[root viewWithTag:kStoryButtonsTag];
     if (!stack) {
-        __weak UIViewController *weakVC = vc;
+        __weak id weakVC = vc;
         UIButton *action = IGTPillButton(@"Story actions", ^{ IGTActionButtonTapped(weakVC); });
         action.tag = kActionButtonTag;
         [action.widthAnchor constraintEqualToConstant:44].active = YES;
@@ -359,24 +360,34 @@ static void IGTUpdateStory(UIViewController *vc, UIView *root, id media) {
 
 // 458 doesn't always call viewDidAppear/updateFocusedModelItem when stories open from the tray, so (like Sparkle)
 // GRx's story buttons and archive run from the story overlay's layout, which runs for every story shown.
-static __weak UIViewController *gActiveViewer;
+static __weak id gActiveStory;
 static char kShownMediaKey;
 
-UIViewController *IGTActiveStoryViewer(void) { return gActiveViewer; }
+id IGTActiveStoryViewer(void) { return gActiveStory; }
 
-// Sparkle's lookup: up the responder chain; else from the nearest controller up its parents, then up whoever presented it
-// (from the tray the overlay can sit in a controller the viewer presented, not inside the viewer).
-static UIViewController *IGTViewerForOverlay(UIView *overlay) {
-    Class viewer = objc_getClass("IGStoryViewerViewController");
-    UIViewController *nearest = nil;
-    for (UIResponder *r = overlay; r; r = r.nextResponder) {
-        if ([r isKindOfClass:viewer]) return (UIViewController *)r;
-        if (!nearest && [r isKindOfClass:UIViewController.class]) nearest = (UIViewController *)r;
+// Sparkle's lookup (SPKStoryContextFromOverlay): the overlay sits in a list cell, and the list adapter gives the
+// cell's IGStoryFullscreenSectionController, which holds the story on screen. This works however the viewer was
+// opened; from the tray the overlay isn't inside an IGStoryViewerViewController, so that is only the fallback.
+static id IGTStoryForOverlay(UIView *overlay) {
+    SEL sectionForView = NSSelectorFromString(@"sectionControllerForView:");
+    for (UIView *v = overlay.superview; v; v = v.superview) {
+        if (![v isKindOfClass:UICollectionViewCell.class]) continue;
+        UIView *list = v.superview;
+        while (list && ![list isKindOfClass:UICollectionView.class]) list = list.superview;
+        id adapter = ((UICollectionView *)list).dataSource;
+        if (![adapter respondsToSelector:sectionForView]) continue;
+        id section = ((id (*)(id, SEL, id))objc_msgSend)(adapter, sectionForView, v);
+        if ([section respondsToSelector:@selector(currentStoryItem)]) return section;
     }
-    for (UIViewController *vc = nearest; vc; vc = vc.parentViewController) if ([vc isKindOfClass:viewer]) return vc;
-    for (UIViewController *vc = nearest.presentingViewController; vc; vc = vc.presentingViewController) if ([vc isKindOfClass:viewer]) return vc;
+    Class viewer = objc_getClass("IGStoryViewerViewController");
+    for (UIResponder *r = overlay; r; r = r.nextResponder) if ([r isKindOfClass:viewer]) return r;
     static BOOL logged;
-    if (!logged) { logged = YES; IGTLog(@"story overlay: no viewer (nearest %@, presented by %@)", nearest.class, nearest.presentingViewController.class); }
+    if (!logged) {
+        logged = YES;
+        UIResponder *r = overlay;
+        while (r && ![r isKindOfClass:UIViewController.class]) r = r.nextResponder;
+        IGTLog(@"story overlay: no story (in %@, superview %@)", r.class, overlay.superview.class);
+    }
     return nil;
 }
 
@@ -384,9 +395,9 @@ static UIViewController *IGTViewerForOverlay(UIView *overlay) {
 %hook IGStoryFullscreenOverlayView
 - (void)layoutSubviews {
     %orig;
-    UIViewController *vc = IGTViewerForOverlay(self);
+    id vc = IGTStoryForOverlay(self);
     if (!vc) return;
-    gActiveViewer = vc;
+    gActiveStory = vc;
     id media = IGTCurrentStoryMedia(vc);
     UIView *stack = [self viewWithTag:kStoryButtonsTag];
     if (stack && media == objc_getAssociatedObject(self, &kShownMediaKey)) { [self bringSubviewToFront:stack]; return; }
