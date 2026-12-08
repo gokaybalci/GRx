@@ -1,0 +1,142 @@
+// Clutter (Ads & Clutter page): cards between stories, suggested stories, reels buttons, promo banners, Meta AI.
+#import "IGT.h"
+
+@interface IGStoryViewerViewController : UIViewController @end
+@interface IGStoryDataController : NSObject @end
+@interface IGSundialViewerUFIViewModel : NSObject @end
+@interface IGSundialFeedNetworkSource : NSObject @end
+@interface IGSundialUnconnectedFeedNetworkSource : NSObject @end
+@interface IGSundialNetegoItem : NSObject @end
+@interface IGSundialMidCardModel : NSObject @end
+@interface IGExploreListKitDataSource : NSObject @end
+@interface IGSearchBarSectionController : NSObject @end
+@interface IGSearchBarWithFilterButtonController : NSObject @end
+
+static BOOL IGTClassHas(id o, NSString *part) {
+    return o && [NSStringFromClass([o class]) rangeOfString:part].location != NSNotFound;
+}
+
+#pragma mark - Stories
+
+// Cards Instagram puts between stories ("netego": suggested accounts, prompts, Meta AI...) are their own story items.
+%group StoryCards
+%hook IGStoryViewerViewController
+- (void)updateFocusedModelItem:(id)item {
+    %orig;
+    id media = [item respondsToSelector:@selector(media)] ? [item media] : nil;
+    if (!IGTClassHas(item, @"Netego") && !IGTClassHas(media, @"Netego")) return;
+    BOOL metaAI = IGTClassHas(item, @"MetaAI") || IGTClassHas(media, @"MetaAI");
+    if (!IGTFlag(metaAI ? @"hideMetaAIStories" : @"hideStoryNetego")) return;
+    IGTLog(@"skipping story card %@", [item class]);
+    __weak id weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{ [(id<IGTMediaLike>)weakSelf advancePastLastItemWithNavigationAction:0]; });
+}
+%end
+%end
+
+// Not fetching leaves these cards empty, the state Instagram shows before its fetch finishes.
+%group StoryData
+%hook IGStoryDataController
+- (void)fetchSUMidcardIfNeeded {
+    if (!IGTFlag(@"hideStorySuggestedUsers")) %orig;
+}
+- (void)refetchTrendingMidcardIfNeeded {
+    if (!IGTFlag(@"hideStoryTrending")) %orig;
+}
+- (id)injectedTrayReels {
+    id r = %orig;
+    return IGTFlag(@"hideStoryInjected") && [r isKindOfClass:NSArray.class] ? @[] : r;
+}
+- (id)injectedTrayReelPKs {
+    id r = %orig;
+    if (!IGTFlag(@"hideStoryInjected")) return r;
+    if ([r isKindOfClass:NSArray.class]) return @[];
+    if ([r isKindOfClass:NSSet.class]) return [NSSet set];
+    if ([r isKindOfClass:NSOrderedSet.class]) return [NSOrderedSet orderedSet];
+    return r;
+}
+%end
+%end
+
+#pragma mark - Reels
+
+%group ReelsButtons
+%hook IGSundialViewerUFIViewModel
+- (id)initWithMediaId:(id)mediaId likeCount:(NSInteger)likes hiddenLikesVariant:(id)hidden isCommentButtonHidden:(BOOL)noComments
+         commentCount:(NSInteger)comments repostCount:(NSInteger)reposts reshareCount:(NSInteger)reshares saveCount:(NSInteger)saves
+           audioAsset:(id)audio isMultiTrackAudio:(BOOL)multiTrack isTrendingAudio:(BOOL)trending isAudioAttributionUFIHidden:(BOOL)noAudio
+                  edr:(BOOL)edr mediaAccess:(id)media shouldShowRepostButton:(BOOL)repost shouldShowVisualSearchButton:(BOOL)visualSearch
+   shouldShowAdButton:(BOOL)adButton sponsoredLabelText:(id)label sponsoredPostInfo:(id)info isMoreOptionsButtonHidden:(BOOL)noMore {
+    if (IGTFlag(@"hideReelsRepost")) repost = NO;
+    if (IGTFlag(@"hideReelsVisualSearch")) visualSearch = NO;
+    return %orig(mediaId, likes, hidden, noComments, comments, reposts, reshares, saves, audio, multiTrack, trending, noAudio,
+                 edr, media, repost, visualSearch, adButton, label, info, noMore);
+}
+%end
+%end
+
+%group ReelsUpsell
+%hook IGSundialFeedNetworkSource
+- (BOOL)shouldRenderUpsell { return IGTFlag(@"hideReelsUpsell") ? NO : %orig; }
+%end
+%hook IGSundialUnconnectedFeedNetworkSource
+- (BOOL)shouldRenderUpsell { return IGTFlag(@"hideReelsUpsell") ? NO : %orig; }
+%end
+%end
+
+%group ReelsSurveys
+%hook IGSundialNetegoItem
+- (BOOL)isEligibleForSurvey { return IGTFlag(@"hideSurveys") ? NO : %orig; }
+%end
+%hook IGSundialMidCardModel
+- (BOOL)isEligibleForSurvey { return IGTFlag(@"hideSurveys") ? NO : %orig; }
+%end
+%end
+
+#pragma mark - Explore
+
+%group ExploreBanner
+%hook IGExploreListKitDataSource
+- (void)updateQPMegaphonePresenter:(id)presenter megaphone:(id)megaphone {
+    if (!IGTFlag(@"hideExploreMegaphone")) %orig;
+}
+%end
+%end
+
+#pragma mark - Meta AI
+
+%group MetaAISearch
+%hook IGSearchBarSectionController
+- (BOOL)shouldShowMetaAiForLeftIcon { return IGTFlag(@"hideMetaAISearch") ? NO : %orig; }
+%end
+%hook IGSearchBarWithFilterButtonController
+- (BOOL)shouldShowMetaAiForLeftIcon { return IGTFlag(@"hideMetaAISearch") ? NO : %orig; }
+%end
+%end
+
+%ctor {
+    if (IGTIsExtension()) return;
+    Class viewer = objc_getClass("IGStoryViewerViewController");
+    if (IGTCanHook(viewer, @selector(updateFocusedModelItem:), @"story cards")
+        && IGTCanHook(viewer, @selector(advancePastLastItemWithNavigationAction:), @"story cards")) %init(StoryCards);
+    Class data = objc_getClass("IGStoryDataController");
+    if (IGTCanHook(data, @selector(fetchSUMidcardIfNeeded), @"story suggested accounts")
+        && IGTCanHook(data, @selector(refetchTrendingMidcardIfNeeded), @"story trending prompts")
+        && IGTCanHook(data, @selector(injectedTrayReels), @"suggested stories in tray")
+        && IGTCanHook(data, @selector(injectedTrayReelPKs), @"suggested stories in tray")) %init(StoryData);
+    if (IGTCanHook(objc_getClass("IGSundialViewerUFIViewModel"),
+                   @selector(initWithMediaId:likeCount:hiddenLikesVariant:isCommentButtonHidden:commentCount:repostCount:reshareCount:saveCount:audioAsset:isMultiTrackAudio:isTrendingAudio:isAudioAttributionUFIHidden:edr:mediaAccess:shouldShowRepostButton:shouldShowVisualSearchButton:shouldShowAdButton:sponsoredLabelText:sponsoredPostInfo:isMoreOptionsButtonHidden:),
+                   @"reels buttons")) %init(ReelsButtons);
+    if (IGTCanHook(objc_getClass("IGSundialFeedNetworkSource"), @selector(shouldRenderUpsell), @"reels promo cards")
+        && IGTCanHook(objc_getClass("IGSundialUnconnectedFeedNetworkSource"), @selector(shouldRenderUpsell), @"reels promo cards"))
+        %init(ReelsUpsell);
+    if (IGTCanHook(objc_getClass("IGSundialNetegoItem"), @selector(isEligibleForSurvey), @"reels surveys")
+        && IGTCanHook(objc_getClass("IGSundialMidCardModel"), @selector(isEligibleForSurvey), @"reels surveys"))
+        %init(ReelsSurveys);
+    Class explore = objc_getClass("_TtC28IGExploreViewControllerSwift26IGExploreListKitDataSource");
+    if (IGTCanHook(explore, @selector(updateQPMegaphonePresenter:megaphone:), @"Explore banner"))
+        %init(ExploreBanner, IGExploreListKitDataSource = explore);
+    if (IGTCanHook(objc_getClass("IGSearchBarSectionController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search")
+        && IGTCanHook(objc_getClass("IGSearchBarWithFilterButtonController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search"))
+        %init(MetaAISearch);
+}

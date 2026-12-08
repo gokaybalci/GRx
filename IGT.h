@@ -125,3 +125,6 @@ void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check no
 - (BOOL)isSponsored;
 - (void)advancePastLastItemWithNavigationAction:(NSInteger)action;
 @end
+
+// Ads (Pages/Ads.mm): YES when Hide All Ads is on or this place's own ad switch is.
+BOOL IGTHideAds(NSString *key);

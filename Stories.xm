@@ -73,7 +73,7 @@ static void IGTUpdateStoryButtons(UIViewController *vc) {
 
 - (void)updateFocusedModelItem:(id)item {
     %orig;
-    if (!IGTFlag(@"hideStoryAds")) return;
+    if (!IGTHideAds(@"hideStoryAds")) return;
     id media = IGTStoryMedia(item);
     BOOL sponsored = IGTStoryIsAd(item) || IGTStoryIsAd(media);
     static NSMutableSet *logged;
