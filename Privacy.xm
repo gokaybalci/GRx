@@ -75,6 +75,8 @@ static __weak id gPendingReportItem, gPendingReportSection;
 static BOOL gBypassSeenBlock;
 // Owners (pk) whose story was held back this launch; the tray moves them back, ring kept.
 static NSMutableSet<NSString *> *gWatchedOwners;
+// Media ids of held-back stories: Regram matches tray reels by their newest story (sortedItems → _mediaItem → mediaId).
+static NSMutableSet<NSString *> *gWatchedMedia;
 
 static void IGTRememberStoryLocally(id media, NSString *reelPK);
 
@@ -95,6 +97,8 @@ void IGTMarkCurrentStorySeen(BOOL quiet) {
     NSString *pk = IGTText(IGTSafeValue(IGTSafeValue(media, @"user"), @"pk"));
     IGTRememberStoryLocally(media, pk);
     if (pk) [gWatchedOwners removeObject:pk];
+    NSString *mediaId = IGTText(IGTGet(media, @selector(mediaId)));
+    if (mediaId) [gWatchedMedia removeObject:mediaId];
     IGTLog(@"mark seen: reported");
     if (!quiet) IGTToast(@"Marked seen");
 }
@@ -127,6 +131,8 @@ static BOOL IGTHoldStorySeen(id media) {
     static BOOL logged;
     if (!logged) { logged = YES; IGTLog(@"story seen held back (first this launch)"); }
     if (pk) [gWatchedOwners ?: (gWatchedOwners = [NSMutableSet set]) addObject:pk];
+    NSString *mediaId = IGTText(IGTGet(media, @selector(mediaId)));
+    if (mediaId) [gWatchedMedia ?: (gWatchedMedia = [NSMutableSet set]) addObject:mediaId];
     return YES;
 }
 
@@ -142,19 +148,28 @@ static BOOL IGTHoldStorySeen(id media) {
 %end
 %end
 
+// The reel's newest story id, read like Regram's isReelSeen hook: sortedItems.lastObject → ivar _mediaItem → mediaId.
+static NSString *IGTTrayLastMediaId(id trayItem) {
+    id items = IGTGet(trayItem, @selector(sortedItems));
+    id last = [items isKindOfClass:NSArray.class] ? [items lastObject] : nil;
+    return IGTText(IGTGet(IGTIvar(last, "_mediaItem"), @selector(mediaId)));
+}
+
 // Watched-but-unseen reels go to the end of the unseen part of the tray, keeping their ring, as if Instagram knew.
 %group StoryTray
 %hook IGMainStoryTrayDataSource
 - (id)allItemsForTrayUsingCachedValue:(BOOL)cached {
     NSArray *items = %orig;
-    if (!gWatchedOwners.count || ![items isKindOfClass:NSArray.class] || !IGTFlag(@"noStorySeen")) return items;
+    if (!(gWatchedOwners.count || gWatchedMedia.count) || ![items isKindOfClass:NSArray.class] || !IGTFlag(@"noStorySeen")) return items;
     NSMutableArray *rest = [NSMutableArray array], *watched = [NSMutableArray array];
     NSUInteger found = 0, seenCount = 0;
     for (id it in items) {
         // IGStoryTrayViewModel: pk is the reel id, authorId the owner (Regram reads these items the same way).
         NSString *pk = IGTText(IGTSafeValue(it, @"pk")), *author = IGTText(IGTSafeValue(it, @"authorId"));
+        NSString *newest = IGTTrayLastMediaId(it);
         BOOL owned = it != items.firstObject // first is your own story
-            && ((pk && [gWatchedOwners containsObject:pk]) || (author && [gWatchedOwners containsObject:author]));
+            && ((newest && [gWatchedMedia containsObject:newest])
+                || (pk && [gWatchedOwners containsObject:pk]) || (author && [gWatchedOwners containsObject:author]));
         BOOL seen = owned && IGTGetBool(it, @selector(isReelSeen));
         found += owned;
         seenCount += seen;
@@ -166,17 +181,19 @@ static BOOL IGTHoldStorySeen(id media) {
         (unsigned long)watched.count, (unsigned long)gWatchedOwners.count, (unsigned long)found, (unsigned long)seenCount,
         items.count > 1 ? NSStringFromClass([items[1] class]) : @"none"];
     if (![line isEqualToString:last]) { last = line; IGTLog(@"%@", line); }
-    // No reference tweak has this feature, so the keys are checked against real items: logged once if nothing matched.
+    // Logged once if nothing matched, with the real keys on both sides.
     static BOOL keysLogged;
-    if (!found && items.count > 1 && gWatchedOwners.count > 1 && !keysLogged) {
+    if (!found && items.count > 1 && gWatchedMedia.count > 1 && !keysLogged) {
         keysLogged = YES;
         NSMutableArray *seen = [NSMutableArray array];
         for (NSUInteger i = 1; i < MIN(items.count, 4); i++) {
             id pk = IGTSafeValue(items[i], @"pk"), author = IGTSafeValue(items[i], @"authorId");
-            [seen addObject:[NSString stringWithFormat:@"pk %@ %@, authorId %@ %@, diff %@", [pk class], pk, [author class], author,
-                                IGTGet(items[i], @selector(diffIdentifier))]];
+            id sorted = IGTGet(items[i], @selector(sortedItems));
+            [seen addObject:[NSString stringWithFormat:@"pk %@ %@, authorId %@ %@, sortedItems %@ last %@ media %@", [pk class], pk,
+                                [author class], author, [sorted class], [[sorted lastObject] class], IGTTrayLastMediaId(items[i])]];
         }
-        IGTLog(@"story tray keys: held %@; tray %@", [gWatchedOwners.allObjects componentsJoinedByString:@","],
+        IGTLog(@"story tray keys: held %@ media %@; tray %@", [gWatchedOwners.allObjects componentsJoinedByString:@","],
+               [gWatchedMedia.allObjects componentsJoinedByString:@","],
                [seen componentsJoinedByString:@" | "]);
     }
     if (!watched.count) return items;
