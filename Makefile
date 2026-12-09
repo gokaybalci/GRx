@@ -7,10 +7,8 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = GRx
 GRx_FILES = Tweak.xm Clutter.xm Privacy.xm Stories.xm Feed.xm Reels.xm Social.xm Messages.xm Tabs.xm Appearance.xm ChatThemes.xm Follows.xm Session.xm Settings.mm Helpers.mm Downloader.mm Fonts.mm Keychain.mm Rebind.mm $(wildcard Pages/*.mm) Confirmations.xm Filters.xm Chats.xm Audio.xm Archive.xm Links.xm Migrate.mm
 GRx_CFLAGS = -fobjc-arc -DGRX_VERSION='"$(shell grep -oP "^Version: \K.*" control)"'
-# Font server with its token, e.g. GRX_FONT_SERVER=https://grx.gokay.homes/<TOKEN> make …; empty = Google Fonts only.
-GRx_CFLAGS += -DGRX_FONT_SERVER='"$(GRX_FONT_SERVER)"'
-# GRx accounts server (https, with the token path). Defaults to the font server, which is the same grx-repo server.
-GRX_ACCOUNT_SERVER ?= $(GRX_FONT_SERVER)
+# GRx accounts server (grx-repo), https. No secret in it: accounts are protected by each user's password.
+GRX_ACCOUNT_SERVER ?= https://grx.gokay.homes
 GRx_CFLAGS += -DGRX_ACCOUNT_SERVER='"$(GRX_ACCOUNT_SERVER)"'
 GRx_FRAMEWORKS = UIKit Foundation Photos AVFoundation Security CoreText UniformTypeIdentifiers LocalAuthentication
 # Sideloading has no Substrate/ElleKit: hook with the ObjC runtime and don't link CydiaSubstrate.

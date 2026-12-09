@@ -1,4 +1,4 @@
-// Fonts page: GRx's own fonts (grx-repo's server) and the Google Fonts catalog, by category. A tapped family
+// Fonts page: the Google Fonts catalog, by category. A tapped family
 // downloads into Library/GRx-Fonts; downloaded families are registered with CoreText at launch so App font can use them.
 #import "IGT.h"
 #import <CoreText/CoreText.h>
@@ -81,12 +81,6 @@ static NSArray<NSDictionary *> *IGTPickFontFiles(NSArray<NSDictionary *> *refs) 
     }]];
 }
 
-// GRx's own font server (grx-repo), with its token; set at build time. Empty: Google Fonts only.
-// https only: the token is in the path. Failures are logged by code, never with the NSError (its text holds the URL).
-static NSString *IGTFontServer(void) {
-    NSString *s = [@GRX_FONT_SERVER stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]];
-    return [s hasPrefix:@"https://"] ? s : @"";
-}
 static NSString *IGTErrText(NSError *e) { return e ? [NSString stringWithFormat:@"%@ %ld", e.domain, (long)e.code] : @"no error"; }
 
 // Downloads every file into a temp folder and moves it into place only if all arrived.
@@ -117,20 +111,11 @@ static void IGTDownloadFiles(NSString *family, NSArray<NSDictionary *> *refs, vo
     });
 }
 
-// row: a catalog row. Server rows carry their file paths; Google ones need the family's file list first.
+// row: a catalog row; the family's file list comes from Google first.
 static void IGTDownloadFamily(NSDictionary *row, void (^done)(NSString *registered)) {
     NSString *family = row[@"family"];
     void (^fail)(void) = ^{ dispatch_async(dispatch_get_main_queue(), ^{ done(nil); }); };
     if (!family.length || [family containsString:@"/"] || [family hasPrefix:@"."]) { fail(); return; } // it names a folder
-    if (row[@"files"]) {
-        NSMutableArray *refs = [NSMutableArray array];
-        for (NSString *path in row[@"files"]) {
-            NSString *escaped = [path stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
-            [refs addObject:@{ @"filename": path, @"url": [NSString stringWithFormat:@"%@/fonts/%@", IGTFontServer(), escaped] }];
-        }
-        IGTDownloadFiles(family, refs, done);
-        return;
-    }
     NSString *q = [family stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLQueryAllowedCharacterSet];
     NSURL *list = [NSURL URLWithString:[@"https://fonts.google.com/download/list?family=" stringByAppendingString:q]];
     [[NSURLSession.sharedSession dataTaskWithURL:list completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
@@ -157,23 +142,13 @@ void IGTDownloadMissingAppFont(void) {
             IGTToast([NSString stringWithFormat:@"Downloaded %@. Restart Instagram to apply", registered]);
         });
     };
-    if (!IGTFontServer().length) { download(@{ @"family": font }); return; }
-    [[NSURLSession.sharedSession dataTaskWithURL:[NSURL URLWithString:[IGTFontServer() stringByAppendingString:@"/fonts.json"]]
-                               completionHandler:^(NSData *data, NSURLResponse *r, NSError *err) {
-        NSArray *list = data ? IGTParseGoogleJSON(data)[@"families"] : nil;
-        NSDictionary *row = @{ @"family": font }; // not ours: Google
-        for (NSDictionary *f in [list isKindOfClass:NSArray.class] ? list : @[])
-            if ([f isKindOfClass:NSDictionary.class] && [f[@"family"] isEqual:font] && [f[@"files"] isKindOfClass:NSArray.class])
-                row = @{ @"family": font, @"files": f[@"files"] };
-        download(row);
-    }] resume];
+    download(@{ @"family": font });
 }
 
 #pragma mark - Browser
 
 @interface IGTGoogleFontsController : UITableViewController <UISearchResultsUpdating>
-@property (nonatomic, copy) NSArray<NSDictionary *> *catalog; // server rows {family, category, files} first, then Google's {family, category}
-@property (nonatomic, copy) NSArray<NSDictionary *> *serverRows, *googleRows;
+@property (nonatomic, copy) NSArray<NSDictionary *> *catalog; // Google's {family, category}, most popular first
 @property (nonatomic, copy) NSArray<NSDictionary *> *shown;
 @property (nonatomic, strong) UISegmentedControl *categories;
 @property (nonatomic, strong) UISearchController *search;
@@ -205,23 +180,8 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
     [self loadCatalog];
 }
 
-// GRx's server list is small and always fetched; Google's catalog is ~3 MB, so it is cached for a week in Caches.
+// Google's catalog is ~3 MB, so it is cached for a week in Caches.
 - (void)loadCatalog {
-    if (IGTFontServer().length)
-        [[NSURLSession.sharedSession dataTaskWithURL:[NSURL URLWithString:[IGTFontServer() stringByAppendingString:@"/fonts.json"]]
-                                   completionHandler:^(NSData *data, NSURLResponse *r, NSError *err) {
-            NSArray *list = data ? IGTParseGoogleJSON(data)[@"families"] : nil;
-            NSMutableArray *rows = [NSMutableArray array];
-            for (NSDictionary *f in [list isKindOfClass:NSArray.class] ? list : @[])
-                if ([f isKindOfClass:NSDictionary.class] && [f[@"family"] isKindOfClass:NSString.class]
-                    && [f[@"category"] isKindOfClass:NSString.class] && [f[@"files"] isKindOfClass:NSArray.class])
-                    [rows addObject:@{ @"family": f[@"family"], @"category": f[@"category"], @"files": f[@"files"] }];
-            dispatch_async(dispatch_get_main_queue(), ^{
-                if (!rows.count) IGTLog(@"font server list failed: %@", IGTErrText(err));
-                self.serverRows = rows;
-                [self mergeCatalogs];
-            });
-        }] resume];
     NSURL *cache = [[NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject
                     URLByAppendingPathComponent:@"GRx-google-fonts.json"];
     NSDate *modified = [NSFileManager.defaultManager attributesOfItemAtPath:cache.path error:nil].fileModificationDate;
@@ -245,17 +205,9 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
             [rows addObject:@{ @"family": f[@"family"], @"category": f[@"category"],
                                @"popularity": [f[@"popularity"] isKindOfClass:NSNumber.class] ? f[@"popularity"] : @(INT_MAX) }];
     [rows sortUsingDescriptors:@[[NSSortDescriptor sortDescriptorWithKey:@"popularity" ascending:YES]]]; // 1 = most popular
-    self.googleRows = rows;
-    [self mergeCatalogs];
-    return rows.count > 0;
-}
-
-- (void)mergeCatalogs {
-    NSSet *ours = [NSSet setWithArray:[self.serverRows valueForKey:@"family"] ?: @[]];
-    NSMutableArray *rows = [NSMutableArray arrayWithArray:self.serverRows ?: @[]];
-    for (NSDictionary *f in self.googleRows) if (![ours containsObject:f[@"family"]]) [rows addObject:f];
     self.catalog = rows;
     [self refilter];
+    return rows.count > 0;
 }
 
 - (void)updateSearchResultsForSearchController:(UISearchController *)sc { [self refilter]; }
@@ -270,20 +222,9 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
 }
 
 // Font file for a preview. Google: a subset with only the letters of the name (a few KB) from its CSS API,
-// which serves TrueType to non-browser clients. Server: the family's Regular file (or its first).
+// which serves TrueType to non-browser clients.
 - (void)previewURLFor:(NSDictionary *)row done:(void (^)(NSURL *url))done {
     NSString *family = row[@"family"];
-    if (row[@"files"]) {
-        NSArray *files = row[@"files"];
-        NSUInteger i = [files indexOfObjectPassingTest:^BOOL(NSString *f, NSUInteger idx, BOOL *stop) {
-            return [f isKindOfClass:NSString.class] && [f.lastPathComponent containsString:@"Regular"];
-        }];
-        NSString *path = i != NSNotFound ? files[i] : files.firstObject;
-        if (![path isKindOfClass:NSString.class]) { done(nil); return; }
-        NSString *escaped = [path stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet];
-        done([NSURL URLWithString:[NSString stringWithFormat:@"%@/fonts/%@", IGTFontServer(), escaped]]);
-        return;
-    }
     NSURLComponents *css = [NSURLComponents componentsWithString:@"https://fonts.googleapis.com/css"];
     css.queryItems = @[[NSURLQueryItem queryItemWithName:@"family" value:family], [NSURLQueryItem queryItemWithName:@"text" value:family]];
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:css.URL];
@@ -336,7 +277,7 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
     cell.textLabel.text = family;
     UIFont *font = registered ? [UIFont fontWithDescriptor:[UIFontDescriptor fontDescriptorWithFontAttributes:@{ UIFontDescriptorFamilyAttribute: registered }] size:17] : nil;
     cell.textLabel.font = font ?: [self previewFor:row] ?: [UIFont systemFontOfSize:17];
-    cell.detailTextLabel.text = [family isEqualToString:self.downloading] ? @"Downloading…" : registered ? @"Downloaded" : row[@"files"] ? @"GRx" : nil;
+    cell.detailTextLabel.text = [family isEqualToString:self.downloading] ? @"Downloading…" : registered ? @"Downloaded" : nil;
     cell.accessoryType = registered && [registered isEqualToString:IGTString(@"appFont")] ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
     return cell;
 }

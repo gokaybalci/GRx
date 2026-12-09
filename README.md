@@ -42,7 +42,7 @@ deliberately not built (⛔).
 | `Messages.xm` | Hide call and Blend buttons, open web links in Safari |
 | `Tabs.xm` | Tab hiding, Home-tab long-press |
 | `Appearance.xm` | App font, pure black |
-| `Fonts.mm` | Fonts page: your server's fonts (`GRX_FONT_SERVER` at build time) and Google Fonts; downloads into Library/GRx-Fonts, registered with CoreText at launch |
+| `Fonts.mm` | Fonts page: Google Fonts; downloads into Library/GRx-Fonts, registered with CoreText at launch |
 | `ChatThemes.xm` | Chat theme recoloring |
 | `Downloader.mm` | Saves an `IGMedia` (every carousel item) to Photos |
 | `Follows.xm` | Unfollower tracker (passive scans of your own Followers/Following lists) and its report |

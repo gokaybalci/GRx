@@ -113,7 +113,7 @@ Features grouped by area.
 - ✅ Light or dark override (`appearance`); pure black in dark mode (`trueBlack`)
 - ✅ App icon switcher (Themes → Customize, and GRx tab): Instagram's camera in ten styles plus the GRx pill, replacing Instagram's alternates (`appIcon`; `icons/`, `tools/make_icons.py`)
 - ✅ App font: any installed font family, app-wide (`appFont`)
-- ✅ Get more fonts: your server's fonts, then Google Fonts; browse by category (Sans, Serif, Display, Handwriting, Mono), download, use as app font; swipe to delete (`googleFonts`)
+- ✅ Get more fonts: Google Fonts; browse by category (Sans, Serif, Display, Handwriting, Mono), download, use as app font; swipe to delete (`googleFonts`)
 - ➕ Custom fonts in stories and chat
 
 ## General and utilities

@@ -1,4 +1,4 @@
-// The "Account" page: a GRx account on the grx-repo server (api/ under its token path) keeps a copy of your
+// The "Account" page: a GRx account on the grx-repo server (its api/) keeps a copy of your
 // settings and Profile Analyzer's follower scans, so another install can restore them. Nothing is sent until you log in. The session token lives in
 // the Keychain; the settings payload is IGTSettingsSnapshot() and restoring goes through IGTApplySettings().
 #import "../IGT.h"
@@ -91,7 +91,7 @@ static void IGTAPI(NSString *method, NSString *path, id body, void (^done)(NSDic
     }] resume];
 }
 
-// Security and storage-fix switches stay per install: a server (or a stolen token) must not be able to turn them off.
+// Security and storage-fix switches stay per install: a server (or a stolen session) must not be able to turn them off.
 static BOOL IGTAccountLocalOnly(NSString *key) {
     return [@[@"lockSettings", @"keychainFix"] containsObject:key];
 }
@@ -243,8 +243,8 @@ static void IGTAskCredentials(UINavigationController *nav, BOOL signup) {
 
 NSArray<NSDictionary *> *IGTAccountPage(void) {
     NSString *server = IGTAccountServer();
-    if (!server) return @[ @{ @"footer": @"This GRx build has no account server. Build it with GRX_ACCOUNT_SERVER (or GRX_FONT_SERVER) "
-                                          "set to the grx server's https address with its token.", @"items": @[] } ];
+    if (!server) return @[ @{ @"footer": @"This GRx build has no account server. Build it with GRX_ACCOUNT_SERVER "
+                                          "set to the grx server's https address.", @"items": @[] } ];
     NSString *host = [NSURL URLWithString:server].host ?: server;
     NSString *user = IGTAccountName();
     if (!user) return @[
