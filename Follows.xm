@@ -54,7 +54,22 @@ NSString *IGTProfilePicURL(id user) {
 NSDictionary *IGTFollowData(void) { return IGTFollowsData(); }
 
 // Replaces every scan with `data` (a GRx account's copy). Goes through the file so the containers come back mutable.
+// Only what IGTCommitScan writes: lists keyed by name, each with string name and dictionary snapshot.
+static BOOL IGTValidFollowData(NSDictionary *data) {
+    for (id key in data) {
+        id entry = data[key];
+        if ([key isEqual:@"scans"]) { if (![entry isKindOfClass:NSNumber.class]) return NO; continue; }
+        if (![entry isKindOfClass:NSDictionary.class] || ![entry[@"name"] isKindOfClass:NSString.class]
+            || ![entry[@"snapshot"] isKindOfClass:NSDictionary.class]) return NO;
+        for (NSString *k in @[@"pics", @"private"]) if (entry[k] && ![entry[k] isKindOfClass:NSDictionary.class]) return NO;
+        if (entry[@"changes"] && ![entry[@"changes"] isKindOfClass:NSArray.class]) return NO;
+        if ([entry[@"snapshot"] count] > 2 * kIGTFollowLimit) return NO;
+    }
+    return YES;
+}
+
 void IGTReplaceFollowData(NSDictionary *data) {
+    if (!IGTValidFollowData(data)) { IGTLog(@"follow data from the account was malformed: ignored"); return; }
     [[NSJSONSerialization dataWithJSONObject:data options:0 error:nil] writeToURL:IGTFollowsFile() atomically:YES];
     gFollows = nil;
     [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
@@ -120,9 +135,8 @@ NSNumber *IGTTrackedFollower(NSString *pk) {
 id IGTFindUserSession(void) {
     NSMutableArray<UIViewController *> *queue = [NSMutableArray array];
     if (IGTKeyWindow().rootViewController) [queue addObject:IGTKeyWindow().rootViewController];
-    while (queue.count) {
-        UIViewController *vc = queue.firstObject;
-        [queue removeObjectAtIndex:0];
+    for (NSUInteger i = 0; i < queue.count; i++) {
+        UIViewController *vc = queue[i];
         id session = IGTIvar(vc, "_userSession");
         if (session) return session;
         [queue addObjectsFromArray:vc.childViewControllers];
@@ -139,6 +153,8 @@ id IGTFindUserSession(void) {
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *pics; // pk → profile picture URL
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *privates; // pk → YES for private accounts
 @property (nonatomic, copy) void (^done)(BOOL ok);
+@property (nonatomic) NSUInteger processed; // allResults already read: each page only reads what is new
+@property (nonatomic) NSUInteger stamp;     // bumps on every answer, so the watchdog can tell a stall
 @end
 
 @implementation IGTFollowScanner
@@ -156,7 +172,18 @@ id IGTFindUserSession(void) {
     [s.source setDelegate:s];
     IGTLog(@"follow scan started: %@", name);
     [s.source fetchData];
+    [s watch];
     return s;
+}
+
+// Instagram's loader can go silent; without this the scan never ends and blocks every later one until relaunch.
+- (void)watch {
+    NSUInteger seen = self.stamp;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(90 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!self.done) return;
+        if (self.stamp == seen) [self finish:NO why:@"no answer from Instagram"];
+        else [self watch];
+    });
 }
 
 - (void)finish:(BOOL)ok why:(NSString *)why {
@@ -170,7 +197,11 @@ id IGTFindUserSession(void) {
 }
 
 - (void)dataSourceDidFinishLoading:(id)source {
-    for (id o in [self.source allResults]) {
+    self.stamp++;
+    NSArray *results = [self.source allResults];
+    NSUInteger from = MIN(self.processed, results.count);
+    self.processed = results.count;
+    for (id o in [results subarrayWithRange:NSMakeRange(from, results.count - from)]) {
         id user = IGTSafeValue(o, @"pk") ? o : IGTSafeValue(o, @"user");
         NSString *pk = [IGTSafeValue(user, @"pk") description];
         id username = IGTSafeValue(user, @"username");
@@ -189,7 +220,7 @@ id IGTFindUserSession(void) {
     });
 }
 
-- (void)dataSourceDidFailLoad:(id)source { [self finish:NO why:@"Instagram returned an error"]; }
+- (void)dataSourceDidFailLoad:(id)source { self.stamp++; [self finish:NO why:@"Instagram returned an error"]; }
 - (void)dataSourceDidStartLoading:(id)source {}
 - (void)dataSourceDidReceiveNetworkResponse:(id)source {}
 

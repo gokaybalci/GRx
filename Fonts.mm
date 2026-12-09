@@ -82,7 +82,12 @@ static NSArray<NSDictionary *> *IGTPickFontFiles(NSArray<NSDictionary *> *refs) 
 }
 
 // GRx's own font server (grx-repo), with its token; set at build time. Empty: Google Fonts only.
-static NSString *IGTFontServer(void) { return @GRX_FONT_SERVER; }
+// https only: the token is in the path. Failures are logged by code, never with the NSError (its text holds the URL).
+static NSString *IGTFontServer(void) {
+    NSString *s = [@GRX_FONT_SERVER stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]];
+    return [s hasPrefix:@"https://"] ? s : @"";
+}
+static NSString *IGTErrText(NSError *e) { return e ? [NSString stringWithFormat:@"%@ %ld", e.domain, (long)e.code] : @"no error"; }
 
 // Downloads every file into a temp folder and moves it into place only if all arrived.
 // refs: @[{filename, url}]; `finish` runs on the main queue with the registered family, or nil.
@@ -97,14 +102,14 @@ static void IGTDownloadFiles(NSString *family, NSArray<NSDictionary *> *refs, vo
         [[NSURLSession.sharedSession downloadTaskWithURL:[NSURL URLWithString:r[@"url"]] completionHandler:^(NSURL *tmp, NSURLResponse *fr, NSError *ferr) {
             NSURL *dest = [tmpDir URLByAppendingPathComponent:[r[@"filename"] lastPathComponent]];
             BOOL ok = tmp && [(NSHTTPURLResponse *)fr statusCode] == 200; // an error page is not a font
-            if (!ok || ![fm moveItemAtURL:tmp toURL:dest error:&ferr]) { IGTLog(@"font file failed: %@ %@", r[@"filename"], ferr); failed = YES; }
+            if (!ok || ![fm moveItemAtURL:tmp toURL:dest error:&ferr]) { IGTLog(@"font file failed: %@ %@", r[@"filename"], IGTErrText(ferr)); failed = YES; }
             dispatch_group_leave(group);
         }] resume];
     }
     dispatch_group_notify(group, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSURL *root = IGTLibraryURL(@"GRx-Fonts"), *dir = [root URLByAppendingPathComponent:family];
         [fm createDirectoryAtURL:root withIntermediateDirectories:YES attributes:nil error:nil];
-        [fm removeItemAtURL:dir error:nil];
+        if (!failed) [fm removeItemAtURL:dir error:nil]; // keep an installed copy if this download failed
         BOOL moved = !failed && [fm moveItemAtURL:tmpDir toURL:dir error:nil];
         if (!moved) [fm removeItemAtURL:tmpDir error:nil];
         NSString *registered = moved ? IGTRegisterFontDir(dir) : nil;
@@ -132,7 +137,7 @@ static void IGTDownloadFamily(NSDictionary *row, void (^done)(NSString *register
         NSDictionary *manifest = data ? IGTParseGoogleJSON(data)[@"manifest"] : nil;
         NSArray *refs = [manifest isKindOfClass:NSDictionary.class] && [manifest[@"fileRefs"] isKindOfClass:NSArray.class]
             ? IGTPickFontFiles(manifest[@"fileRefs"]) : @[];
-        if (!refs.count) { IGTLog(@"font list failed for %@: %@", family, err); fail(); return; }
+        if (!refs.count) { IGTLog(@"font list failed for %@: %@", family, IGTErrText(err)); fail(); return; }
         IGTDownloadFiles(family, refs, done);
     }] resume];
 }
@@ -212,7 +217,7 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
                     && [f[@"category"] isKindOfClass:NSString.class] && [f[@"files"] isKindOfClass:NSArray.class])
                     [rows addObject:@{ @"family": f[@"family"], @"category": f[@"category"], @"files": f[@"files"] }];
             dispatch_async(dispatch_get_main_queue(), ^{
-                if (!rows.count) IGTLog(@"font server list failed: %@", err);
+                if (!rows.count) IGTLog(@"font server list failed: %@", IGTErrText(err));
                 self.serverRows = rows;
                 [self mergeCatalogs];
             });
@@ -282,7 +287,7 @@ static NSArray<NSArray<NSString *> *> *IGTFontCategories(void) { // Google categ
     NSURLComponents *css = [NSURLComponents componentsWithString:@"https://fonts.googleapis.com/css"];
     css.queryItems = @[[NSURLQueryItem queryItemWithName:@"family" value:family], [NSURLQueryItem queryItemWithName:@"text" value:family]];
     NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:css.URL];
-    [req setValue:@"IGG" forHTTPHeaderField:@"User-Agent"]; // not a browser: TrueType instead of WOFF2
+    [req setValue:@"GRx" forHTTPHeaderField:@"User-Agent"]; // not a browser: TrueType instead of WOFF2
     [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *r, NSError *err) {
         NSString *text = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
         NSRange start = [text rangeOfString:@"url("];

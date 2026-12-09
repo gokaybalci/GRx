@@ -37,6 +37,7 @@ static BOOL IGTIsMine(NSString *messageId, NSDictionary *m) {
 
 static void IGTNoteUnsent(NSString *messageId, NSDictionary *m) {
     if ([gNotedUnsends containsObject:messageId]) return;
+    if (gNotedUnsends.count > 2000) [gNotedUnsends removeAllObjects]; // grows per unsend; a reset only risks one repeat alert
     [gNotedUnsends addObject:messageId];
     NSString *summary = IGTMessageSummary(m);
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -118,7 +119,7 @@ markSeenDisappearingMessages:(id)seenDisappearing refetchItem:(id)refetch {
     if ([keys isKindOfClass:NSArray.class])
         for (id key in keys) {
             NSString *serverId = IGTIvar(key, "_messageServerId");
-            if ([serverId isKindOfClass:NSString.class]) [gMyUnsends addObject:serverId];
+            if ([serverId isKindOfClass:NSString.class]) { if (gMyUnsends.count > 2000) [gMyUnsends removeAllObjects]; [gMyUnsends addObject:serverId]; }
         }
     return %orig;
 }

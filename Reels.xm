@@ -23,11 +23,6 @@
 static float gVideoSpeed = 1; // the videoSpeed setting, refreshed when it changes
 static char kActionButtonKey, kHoldStateKey, kUnlockButtonKey;
 
-static id IGTGet(id o, SEL sel) {
-    if (![o respondsToSelector:sel] || [o methodSignatureForSelector:sel].methodReturnType[0] != '@') return nil;
-    return ((id (*)(id, SEL))objc_msgSend)(o, sel);
-}
-
 #pragma mark - Dates
 
 NSString *IGTFormatReelDate(NSDate *date, NSString *format) {
@@ -113,7 +108,7 @@ static BOOL IGTCountReel(id media) {
     NSDate *now = NSDate.date;
     if (gLastReelAt) [d setInteger:[d integerForKey:kLimitSecondsKey] + (NSInteger)MIN([now timeIntervalSinceDate:gLastReelAt], 180) forKey:kLimitSecondsKey];
     gLastReelAt = now;
-    id pk = IGTGet(media, @selector(igapiPk)) ?: IGTGet(media, @selector(pk));
+    id pk = IGTObjGetter(media, @selector(igapiPk)) ?: IGTObjGetter(media, @selector(pk));
     id reelId = pk ?: [NSValue valueWithNonretainedObject:media];
     if (![gCountedToday containsObject:reelId]) {
         [gCountedToday addObject:reelId];
@@ -169,7 +164,7 @@ static void IGTSetSpeed(NSString *speed) {
 }
 
 static void IGTCopyCaption(id media) {
-    id caption = IGTGet(media, @selector(caption));
+    id caption = IGTObjGetter(media, @selector(caption));
     NSString *text = [caption isKindOfClass:NSString.class] ? caption : IGTSafeValue(caption, @"text");
     if (![text isKindOfClass:NSString.class] || !text.length) { IGTToast(@"This reel has no caption"); return; }
     UIPasteboard.generalPasteboard.string = text;
@@ -256,7 +251,7 @@ static void IGTHideCounts(UIView *v) {
         @"reelHideAudio": @"audioAttributionButton" };
     for (NSString *key in buttons) {
         if (!IGTFlag(key)) continue;
-        UIView *b = IGTGet(ufi, NSSelectorFromString(buttons[key]));
+        UIView *b = IGTObjGetter(ufi, NSSelectorFromString(buttons[key]));
         if ([b isKindOfClass:UIView.class]) b.hidden = YES;
     }
     if (IGTFlag(@"reelHideCounts")) IGTHideCounts(ufi);
@@ -373,14 +368,14 @@ static id IGTMediaAround(UIView *view) {
 }
 
 static NSString *IGTRepostSummary(id media) {
-    id reposts = IGTGet(media, @selector(reposts));
+    id reposts = IGTObjGetter(media, @selector(reposts));
     if (![reposts isKindOfClass:NSArray.class] || ![reposts count]) return nil;
     NSMutableArray *lines = [NSMutableArray array];
     for (id r in reposts) {
-        id user = IGTGet(r, @selector(userFragment));
+        id user = IGTObjGetter(r, @selector(userFragment));
         NSString *name = IGTSafeValue(user, @"username") ?: @"Someone";
-        NSString *when = IGTReelDate(IGTGet(r, @selector(createdAtDate)));
-        NSString *expires = IGTReelDate(IGTGet(r, @selector(expiringAtDate)));
+        NSString *when = IGTReelDate(IGTObjGetter(r, @selector(createdAtDate)));
+        NSString *expires = IGTReelDate(IGTObjGetter(r, @selector(expiringAtDate)));
         NSMutableString *line = [NSMutableString stringWithFormat:@"%@ reposted %@", name, when ?: @""];
         if (expires) [line appendFormat:@" · note expires %@", expires];
         [lines addObject:line];
@@ -437,7 +432,7 @@ static char kWatchedMediaKey, kArmedPlaysKey, kLastTimeKey;
 static CFTimeInterval gLastAdvance;
 
 static NSString *IGTMediaId(id media) {
-    id m = IGTGet(media, @selector(mediaId));
+    id m = IGTObjGetter(media, @selector(mediaId));
     return [m isKindOfClass:NSString.class] ? m : nil;
 }
 
@@ -447,8 +442,8 @@ static NSString *IGTMediaId(id media) {
     %orig;
     if (!IGTFlag(@"reelsAutoAdvance")) return;
     // Only the reel on screen counts; 458 renamed currentPlaybackMedia, and Regram treats "unknown" as current.
-    NSString *mediaId = IGTMediaId(IGTGet(sc, @selector(video)));
-    NSString *current = IGTMediaId(IGTGet(self, @selector(currentPlaybackMedia)) ?: IGTGet(self, @selector(currentPlaybackMediaAccess)));
+    NSString *mediaId = IGTMediaId(IGTObjGetter(sc, @selector(video)));
+    NSString *current = IGTMediaId(IGTObjGetter(self, @selector(currentPlaybackMedia)) ?: IGTObjGetter(self, @selector(currentPlaybackMediaAccess)));
     double lastTime = [objc_getAssociatedObject(self, &kLastTimeKey) doubleValue];
     objc_setAssociatedObject(self, &kLastTimeKey, @(state.time), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (mediaId && current && ![mediaId isEqualToString:current]) return;

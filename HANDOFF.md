@@ -86,6 +86,6 @@ IPAs and `dist/` are git-ignored on purpose. Never commit or publish an Instagra
 
 - **The app crashes at launch:** the IPA probably still had another tweak in it. Rebuild from a clean
   IPA or use `--strip`.
-- **A feature does nothing:** open GRx settings › Debug › Share log and look for `skipped` hooks.
+- **A feature does nothing:** open GRx settings › GRx › Troubleshooting › Share Log and look for `skipped` hooks.
 - **Feather doesn't offer the update:** the version in `control` or in the IPA name didn't change.
 - **`make` can't find `common.mk`:** you forgot `THEOS=~/theos` in front of the command.

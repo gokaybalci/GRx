@@ -31,9 +31,8 @@ static UIViewController *IGTProfileController(UIView *view) {
 static CGPoint IGTTrailingAnchor(UIView *header, NSArray<UIView *> *skip) {
     CGFloat minX = header.bounds.size.width, midY = 0;
     NSMutableArray<UIView *> *queue = [header.subviews mutableCopy];
-    while (queue.count) {
-        UIView *v = queue.firstObject;
-        [queue removeObjectAtIndex:0];
+    for (NSUInteger i = 0; i < queue.count; i++) {
+        UIView *v = queue[i];
         if ([skip containsObject:v] || v.hidden || v.alpha < 0.05) continue;
         CGRect f = [v convertRect:v.bounds toView:header];
         if ([v isKindOfClass:UIControl.class] && CGRectGetMidX(f) > header.bounds.size.width / 2

@@ -1,4 +1,6 @@
 #import "IGT.h"
+#import <objc/message.h>
+#import <AVFoundation/AVFoundation.h>
 
 static const unsigned long long kMaxLogBytes = 512 * 1024;
 
@@ -203,9 +205,8 @@ void IGTShowImage(UIImage *image) {
 NSString *IGTLongestText(UIView *root) {
     NSString *best = nil;
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
-    while (queue.count) {
-        UIView *v = queue.firstObject;
-        [queue removeObjectAtIndex:0];
+    for (NSUInteger i = 0; i < queue.count; i++) {
+        UIView *v = queue[i];
         NSString *text = nil;
         if ([v respondsToSelector:@selector(attributedText)]) text = [[(id)v attributedText] string];
         if (!text.length && [v respondsToSelector:@selector(text)]) {
@@ -262,34 +263,6 @@ UIImage *IGTPillImage(void) {
     return image;
 }
 
-// GRx's first mark (outline capsule with a divider), kept for reference; IGTPillImage replaced it.
-UIImage *IGTPillOutlineImage(void) {
-    static UIImage *image;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat preferredFormat];
-        f.scale = 8; // stays sharp when drawn big (the settings header)
-        UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(28, 28) format:f];
-        image = [[r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-            CGContextRef c = ctx.CGContext;
-            CGContextTranslateCTM(c, 14, 14);
-            CGContextRotateCTM(c, -M_PI_4);
-            const CGFloat length = 24, thick = 10.5, line = 2;
-            [UIColor.blackColor setStroke];
-            UIBezierPath *capsule = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(-length / 2, -thick / 2, length, thick)
-                                                               cornerRadius:thick / 2];
-            capsule.lineWidth = line;
-            [capsule stroke];
-            UIBezierPath *divider = [UIBezierPath bezierPath];
-            [divider moveToPoint:CGPointMake(0, -thick / 2)];
-            [divider addLineToPoint:CGPointMake(0, thick / 2)];
-            divider.lineWidth = line;
-            [divider stroke];
-        }] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
-    });
-    return image;
-}
-
 UIButton *IGTPillButton(NSString *label, void (^tap)(void)) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom primaryAction:[UIAction actionWithHandler:^(UIAction *a) { tap(); }]];
     [b setImage:IGTPillImage() forState:UIControlStateNormal];
@@ -323,10 +296,17 @@ id IGTSafeValue(id obj, NSString *key) {
     }
 }
 
-// BOOL ivar by name, or NO if missing or not a BOOL.
-BOOL IGTBoolIvar(id obj, const char *name) {
-    Ivar iv = obj ? class_getInstanceVariable(object_getClass(obj), name) : NULL;
-    const char *type = iv ? ivar_getTypeEncoding(iv) : NULL;
-    if (!type || (type[0] != 'B' && type[0] != 'c')) return NO;
-    return *(BOOL *)((uint8_t *)(__bridge void *)obj + ivar_getOffset(iv));
+// Object-returning getter, only when the method really returns an object (nil otherwise, never a crash).
+id IGTObjGetter(id o, SEL sel) {
+    if (![o respondsToSelector:sel] || [o methodSignatureForSelector:sel].methodReturnType[0] != '@') return nil;
+    return ((id (*)(id, SEL))objc_msgSend)(o, sel);
+}
+
+// Full-screen system player. AVKit is already loaded by Instagram; looked up by name so GRx doesn't link it.
+void IGTPlayVideo(NSURL *url) {
+    UIViewController *viewer = [NSClassFromString(@"AVPlayerViewController") new];
+    if (!viewer || !url) { IGTToast(@"Can't open this video"); return; }
+    AVPlayer *player = [AVPlayer playerWithURL:url];
+    [viewer setValue:player forKey:@"player"];
+    [IGTTopViewController() presentViewController:viewer animated:YES completion:^{ [player play]; }];
 }

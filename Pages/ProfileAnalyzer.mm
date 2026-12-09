@@ -17,13 +17,10 @@ NSArray<NSDictionary *> *IGTProfileAnalyzerPage(void) {
 
 #pragma mark - Look
 
-static UIColor *IGTPARGB(uint32_t hex) {
-    return [UIColor colorWithRed:((hex >> 16) & 0xFF) / 255.0 green:((hex >> 8) & 0xFF) / 255.0 blue:(hex & 0xFF) / 255.0 alpha:1];
-}
-#define kPABackground IGTPARGB(0x0E1115)
-#define kPACard IGTPARGB(0x1C1F24)
-#define kPADim IGTPARGB(0x8D9299)
-#define kPALine IGTPARGB(0x2E3238)
+#define kPABackground IGTRGB(0x0E1115)
+#define kPACard IGTRGB(0x1C1F24)
+#define kPADim IGTRGB(0x8D9299)
+#define kPALine IGTRGB(0x2E3238)
 
 static UILabel *IGTPALabel(NSString *text, UIFont *font, UIColor *color) {
     UILabel *l = [UILabel new];

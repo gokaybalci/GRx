@@ -12,6 +12,12 @@
     NSURL *url = %orig;
     NSString *shared = IGTSharedAppGroup();
     if (url || !group.length || [group isEqualToString:shared] || !IGTKeychainFixOn()) return url;
+    // Instagram asks for its containers very often; the folder work below only needs to happen once per group.
+    static NSMutableDictionary<NSString *, NSURL *> *done;
+    @synchronized (NSFileManager.class) {
+        if (!done) done = [NSMutableDictionary dictionary];
+        if (done[group]) return done[group];
+    }
     NSURL *library = [self URLsForDirectory:NSLibraryDirectory inDomains:NSUserDomainMask].firstObject;
     NSURL *appOnly = [[library URLByAppendingPathComponent:@"GRx-AppGroups" isDirectory:YES]
                       URLByAppendingPathComponent:group isDirectory:YES];
@@ -32,6 +38,7 @@
     }
     static dispatch_once_t once;
     dispatch_once(&once, ^{ IGTLog(@"app group fix active (%@)", group); });
+    @synchronized (NSFileManager.class) { done[group] = fallback; }
     return fallback;
 }
 %end

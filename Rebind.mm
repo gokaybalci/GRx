@@ -17,7 +17,11 @@ static void IGTWriteSlot(void **slot, void *value, BOOL readOnlySegment) {
     if (!readOnlySegment) { *slot = value; return; }
     // __DATA_CONST / __AUTH_CONST are read-only after launch: open the page just long enough to write.
     uintptr_t page = (uintptr_t)slot & ~(uintptr_t)(PAGE_SIZE - 1);
-    if (mprotect((void *)page, PAGE_SIZE, PROT_READ | PROT_WRITE) != 0) return;
+    if (mprotect((void *)page, PAGE_SIZE, PROT_READ | PROT_WRITE) != 0) {
+        static dispatch_once_t once; // the slot stays unpatched: say so once instead of failing silently
+        dispatch_once(&once, ^{ IGTLog(@"rebind: a read-only symbol slot can't be written; that call isn't redirected"); });
+        return;
+    }
     *slot = value;
     mprotect((void *)page, PAGE_SIZE, PROT_READ);
 }

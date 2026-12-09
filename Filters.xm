@@ -1,15 +1,11 @@
 // Filters: hide home-feed posts by AI label, paid partnership, date, type, words, accounts and counts,
 // and hide seen or muted people from the stories bar. Settings in Pages/Filters.mm.
 #import "IGT.h"
+#import "Logic.h"
 #import <objc/message.h>
 
 @interface IGMainFeedListAdapterDataSource : NSObject @end
 @interface IGStoryTrayModelsListBuilder : NSObject @end
-
-static id IGTGet(id o, SEL sel) {
-    if (![o respondsToSelector:sel] || [o methodSignatureForSelector:sel].methodReturnType[0] != '@') return nil;
-    return ((id (*)(id, SEL))objc_msgSend)(o, sel);
-}
 
 // Feed objects are IGMedia, or wrappers exposing one through -media / -model.
 static id IGTFilterMedia(id o) {
@@ -17,7 +13,7 @@ static id IGTFilterMedia(id o) {
     if (!media) return nil;
     for (int i = 0; i < 3 && o; i++) {
         if ([o isKindOfClass:media]) return o;
-        o = IGTGet(o, @selector(media)) ?: IGTGet(o, @selector(model));
+        o = IGTObjGetter(o, @selector(media)) ?: IGTObjGetter(o, @selector(model));
     }
     return nil;
 }
@@ -33,28 +29,27 @@ NSArray<NSString *> *IGTFilterList(NSString *key) {
 
 // "Shown by Instagram as AI info": a label text, or a detection method other than none.
 static BOOL IGTIsAILabeled(id m) {
-    id info = IGTGet(m, @selector(aiLabelInfo));
-    id label = IGTGet(info, @selector(attributionLabelText));
+    id info = IGTObjGetter(m, @selector(aiLabelInfo));
+    id label = IGTObjGetter(info, @selector(attributionLabelText));
     if ([label isKindOfClass:NSString.class] && [label length]) return YES;
-    id method = IGTGet(m, @selector(genAiDetectionMethod)) ?: IGTGet(info, @selector(genAiDetectionMethod));
-    id value = IGTGet(method, @selector(detectionMethod)) ?: method;
+    id method = IGTObjGetter(m, @selector(genAiDetectionMethod)) ?: IGTObjGetter(info, @selector(genAiDetectionMethod));
+    id value = IGTObjGetter(method, @selector(detectionMethod)) ?: method;
     if ([value isKindOfClass:NSString.class])
         return [value length] && ![value isEqualToString:@"0"] && [value caseInsensitiveCompare:@"none"] != NSOrderedSame;
     return [value isKindOfClass:NSNumber.class] && [value integerValue] > 0;
 }
 
 static BOOL IGTIsPaidPartnership(id m) {
-    id paid = IGTGet(m, @selector(isPaidPartnership));
+    id paid = IGTObjGetter(m, @selector(isPaidPartnership));
     if ([paid isKindOfClass:NSNumber.class] && [paid boolValue]) return YES;
-    id tags = IGTGet(m, @selector(sponsorTags));
+    id tags = IGTObjGetter(m, @selector(sponsorTags));
     return [tags isKindOfClass:NSArray.class] && [tags count];
 }
 
 // Threshold choices look like "<1000" (hide fewer) or ">100000" (hide more).
 static BOOL IGTFailsThreshold(id count, NSString *rule) {
     if (rule.length < 2 || ![count isKindOfClass:NSNumber.class]) return NO;
-    long long n = [count longLongValue], limit = [rule substringFromIndex:1].longLongValue;
-    return [rule hasPrefix:@"<"] ? n < limit : n > limit;
+    return IGTThresholdFails([count longLongValue], rule.UTF8String);
 }
 
 static NSString *IGTHideReason(id m) {
@@ -62,7 +57,7 @@ static NSString *IGTHideReason(id m) {
     if (IGTFlag(@"filterFeedPaid") && IGTIsPaidPartnership(m)) return @"paid partnership";
 
     NSInteger days = IGTString(@"filterFeedDate").integerValue;
-    id taken = IGTGet(m, @selector(takenAtDate));
+    id taken = IGTObjGetter(m, @selector(takenAtDate));
     if (days > 0 && [taken isKindOfClass:NSDate.class] && -[taken timeIntervalSinceNow] > days * 86400.0) return @"date";
 
     NSInteger type = [m respondsToSelector:@selector(mediaTypeEnum)] ? ((NSInteger (*)(id, SEL))objc_msgSend)(m, @selector(mediaTypeEnum)) : 0;
@@ -71,18 +66,18 @@ static NSString *IGTHideReason(id m) {
         : type == 8 ? IGTFlag(@"filterFeedCarousels") : type == 2 ? IGTFlag(@"filterFeedVideos") : type == 1 && IGTFlag(@"filterFeedPhotos"))
         return @"content type";
 
-    NSString *user = IGTGet(IGTGet(m, @selector(user)), @selector(username));
+    NSString *user = IGTObjGetter(IGTObjGetter(m, @selector(user)), @selector(username));
     for (NSString *name in IGTFilterList(@"filterFeedAccounts"))
         if ([user isKindOfClass:NSString.class] && [[name stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"@"]]
                 caseInsensitiveCompare:user] == NSOrderedSame) return @"hidden account";
     NSArray *words = IGTFilterList(@"filterFeedWords");
-    NSString *caption = words.count ? IGTGet(IGTGet(m, @selector(computedCaption)), @selector(text)) : nil;
+    NSString *caption = words.count ? IGTObjGetter(IGTObjGetter(m, @selector(computedCaption)), @selector(text)) : nil;
     if ([caption isKindOfClass:NSString.class])
         for (NSString *w in words) if ([caption localizedCaseInsensitiveContainsString:w]) return @"hidden word";
 
-    if (IGTFailsThreshold(IGTGet(m, @selector(likeCount)), IGTString(@"filterFeedLikes"))) return @"likes";
-    if (IGTFailsThreshold(IGTGet(m, @selector(commentCount)), IGTString(@"filterFeedComments"))) return @"comments";
-    if (IGTFailsThreshold(IGTGet(m, @selector(reshareCount)), IGTString(@"filterFeedShares"))) return @"shares";
+    if (IGTFailsThreshold(IGTObjGetter(m, @selector(likeCount)), IGTString(@"filterFeedLikes"))) return @"likes";
+    if (IGTFailsThreshold(IGTObjGetter(m, @selector(commentCount)), IGTString(@"filterFeedComments"))) return @"comments";
+    if (IGTFailsThreshold(IGTObjGetter(m, @selector(reshareCount)), IGTString(@"filterFeedShares"))) return @"shares";
     return nil;
 }
 

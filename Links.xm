@@ -46,8 +46,13 @@ static BOOL IGTHandleLink(NSURL *url) {
         if (![value isEqualToString:@"toggle"] && ![value isEqualToString:@"on"] && ![value isEqualToString:@"off"]) {
             IGTToast(@"Use on, off or toggle"); return YES;
         }
-        IGTSet(key, @(on));
-        IGTToast([NSString stringWithFormat:@"%@ %@", key, on ? @"on" : @"off"]);
+        // Any app or web page can open this link: never change a switch without Settings Lock and a yes.
+        IGTUnlockSettings(^{
+            IGTConfirm([NSString stringWithFormat:@"Turn %@ %@?", key, on ? @"on" : @"off"], @"Turn it", ^{
+                IGTSet(key, @(on));
+                IGTToast([NSString stringWithFormat:@"%@ %@", key, on ? @"on" : @"off"]);
+            });
+        });
     } else {
         IGTOpenPage(parts.firstObject.lowercaseString);
     }

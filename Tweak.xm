@@ -65,10 +65,6 @@
     if (!IGTFlag(@"confirmReelLikes")) { %orig; return; }
     IGTConfirm(@"Like / unlike this reel?", @"Confirm", ^{ %orig; });
 }
-- (void)didTapRepostButton {
-    if (!IGTFlag(@"confirmReelReposts")) { %orig; return; }
-    IGTConfirm(@"Repost this reel?", @"Repost", ^{ %orig; });
-}
 %end
 %end
 
@@ -108,8 +104,7 @@
         && IGTCanHook(ufi, @selector(UFIButtonBarDidTapOnRepost:), @"repost confirm")) %init(FeedConfirm);
 
     Class reelUFI = objc_getClass("_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI");
-    if (IGTCanHook(reelUFI, @selector(didTapLikeButton), @"reel like confirm")
-        && IGTCanHook(reelUFI, @selector(didTapRepostButton), @"reel repost confirm"))
+    if (IGTCanHook(reelUFI, @selector(didTapLikeButton), @"reel like confirm")) // reel reposts are confirmed in Reels.xm
         %init(ReelConfirm, IGSundialViewerVerticalUFI = reelUFI);
 
     Class storyLikes = objc_getClass("_TtC22IGStoryLikesController38IGStoryLikesInteractionControllingImpl");

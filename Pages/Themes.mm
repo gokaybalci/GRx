@@ -2,6 +2,7 @@
 // cards at the top. Each theme carries its own font and chat theme too. The theme in use is always the live settings:
 // changing one of its keys saves it into that theme, or into a new copy when the theme is built in.
 #import "../IGT.h"
+#import "../Logic.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #pragma mark - Chat themes
@@ -124,7 +125,7 @@ static void IGTDayNightCheck(void) {
     if (!IGTFlag(@"dayNight")) return;
     NSInteger h = [NSCalendar.currentCalendar component:NSCalendarUnitHour fromDate:NSDate.date];
     NSInteger day = IGTString(@"dayStart").integerValue, night = IGTString(@"nightStart").integerValue;
-    BOOL isDay = day < night ? (h >= day && h < night) : (h >= day || h < night);
+    BOOL isDay = IGTIsDayHour((int)h, (int)day, (int)night);
     NSDictionary *want = IGTThemeWithId(IGTString(isDay ? @"dayTheme" : @"nightTheme"));
     if (want && ![want[@"id"] isEqual:IGTCurrentTheme()[@"id"]]) IGTUseTheme(want);
 }
@@ -133,7 +134,7 @@ __attribute__((constructor)) static void IGTThemesInit(void) {
     if (IGTIsExtension()) return;
     [NSNotificationCenter.defaultCenter addObserverForName:IGTSettingsChangedNotification object:nil queue:NSOperationQueue.mainQueue
                                                 usingBlock:^(NSNotification *n) {
-        if (!gApplying && [IGTThemeKeys() containsObject:n.object]) IGTThemeKeyChanged();
+        if (!gApplying && !gIGTBulkApply && [IGTThemeKeys() containsObject:n.object]) IGTThemeKeyChanged();
         if ([@[@"dayNight", @"dayTheme", @"nightTheme", @"dayStart", @"nightStart"] containsObject:n.object]) IGTDayNightCheck();
     }];
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue

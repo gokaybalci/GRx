@@ -17,3 +17,8 @@ GRx_FRAMEWORKS = UIKit Foundation Photos AVFoundation Security CoreText UniformT
 GRx_LOGOS_DEFAULT_GENERATOR = internal
 
 include $(THEOS_MAKE_PATH)/tweak.mk
+
+# Pure-logic tests, compiled and run on this machine (no Instagram or iOS needed).
+test:
+	c++ -std=c++17 -Wall -o .theos/logic_tests tests/logic_tests.cpp && .theos/logic_tests
+.PHONY: test

@@ -91,10 +91,16 @@ static void IGTAPI(NSString *method, NSString *path, id body, void (^done)(NSDic
     }] resume];
 }
 
+// Security and storage-fix switches stay per install: a server (or a stolen token) must not be able to turn them off.
+static BOOL IGTAccountLocalOnly(NSString *key) {
+    return [@[@"lockSettings", @"keychainFix"] containsObject:key];
+}
+
 // Settings that sync: what the export holds, minus anything JSON can't carry.
 static NSDictionary *IGTAccountPayload(void) {
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
     [IGTSettingsSnapshot() enumerateKeysAndObjectsUsingBlock:^(NSString *k, id v, BOOL *stop) {
+        if (IGTAccountLocalOnly(k)) return;
         if ([v isKindOfClass:NSString.class] || [v isKindOfClass:NSNumber.class]) settings[k] = v;
     }];
     return @{ @"settings": settings, @"grx": @GRX_VERSION };
@@ -107,7 +113,8 @@ static NSString *const kAppliedKey = @"grx.accountApplied";
 static void IGTSetApplied(NSNumber *updated) { [NSUserDefaults.standardUserDefaults setObject:updated forKey:kAppliedKey]; }
 
 static NSString *IGTLastSaved(void) {
-    if (!gLastSavedAsked) {
+    // Only while the settings screen is up: the menu is also built at launch (defaults) and per search keystroke.
+    if (!gLastSavedAsked && [IGTTopViewController() isKindOfClass:NSClassFromString(@"IGTSettingsNav")]) {
         gLastSavedAsked = YES;
         IGTAPI(@"GET", @"settings", nil, ^(NSDictionary *reply, NSString *error) {
             if (error) return;
@@ -153,7 +160,8 @@ static void IGTRestore(BOOL automatic) {
         NSDictionary *payload = reply[@"settings"];
         if (![payload isKindOfClass:NSDictionary.class]) { if (!automatic) IGTToast(@"No settings saved in this account yet"); return; }
         if (updated) IGTSetApplied(gLastSaved = updated);
-        NSDictionary *settings = [payload[@"settings"] isKindOfClass:NSDictionary.class] ? payload[@"settings"] : nil;
+        NSMutableDictionary *settings = [payload[@"settings"] isKindOfClass:NSDictionary.class] ? [payload[@"settings"] mutableCopy] : nil;
+        [settings removeObjectsForKeys:@[@"lockSettings", @"keychainFix"]];
         gRestoring = YES;
         int restored = IGTApplySettings(settings);
         gRestoring = NO;

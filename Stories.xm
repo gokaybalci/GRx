@@ -113,12 +113,7 @@ static void IGTExpandMedia(id<IGTMediaLike> media) {
             url = IGTURL(IGTSafeValue([versions firstObject], @"urlString") ?: IGTSafeValue([versions firstObject], @"url"));
         if (!url && [video respondsToSelector:@selector(videoURLForCurrentNetworkConditions)])
             url = IGTURL([video videoURLForCurrentNetworkConditions]);
-        UIViewController *player = [NSClassFromString(@"AVPlayerViewController") new];
-        if (!url || !player) { IGTToast(@"Can't open this video"); return; }
-        AVPlayer *avPlayer = [AVPlayer playerWithURL:url];
-        [player setValue:avPlayer forKey:@"player"];
-        IGTPresent(player);
-        [avPlayer play];
+        IGTPlayVideo(url);
         return;
     }
     id photo = [media respondsToSelector:@selector(photo)] ? media.photo : nil;

@@ -4,7 +4,7 @@
 
 A personal Instagram tweak for sideloading (Feather). No jailbreak, no Substrate, no server: every
 feature has a switch in an in-app settings screen, stored on the device.
-Built against Instagram **457.0.0** (`com.burbn.instagram`).
+Built against Instagram **458.0.0** (`com.burbn.instagram`).
 
 > **Account risk.** Instagram's terms forbid modified clients. A modified client can bring login
 > challenges, action blocks or account suspension. **Test with a throwaway account first.**
@@ -24,6 +24,15 @@ deliberately not built (⛔).
 | File | Purpose |
 |---|---|
 | `Settings.mm` | Settings schema (defaults + UI in one table), storage, settings screen, entry gestures, light/dark override |
+| `Clutter.xm` | Ads & Clutter: cards between stories, Reels buttons and promos, Explore banner, Meta AI, chat intro sheets |
+| `Filters.xm` | Hide feed posts by AI label, date, type, words, accounts and counts; hide seen or muted people from the stories bar |
+| `Confirmations.xm` | Ask before comment likes, notes, story emoji, follows, refreshes, tab taps and jump to top |
+| `Chats.xm` | Keep unsent messages (log and alerts), Quick Controls, hold a note to copy, swipe-up disappearing messages |
+| `Audio.xm` | Download button on the audio page |
+| `Archive.xm` | Stories Archive: saves your own stories and their viewers |
+| `Links.xm` | `instagram://grx` links for the Shortcuts app (page links, and switch links behind Settings Lock and a confirm) |
+| `Migrate.mm` | One-time move of settings and files from the old IGG name to GRx |
+| `Logic.h`, `tests/` | Pure rules with a host-side test (`make test`) |
 | `Tweak.xm` | Debug screen logging and confirmations (likes, reposts, reels, stories, calls) |
 | `Privacy.xm` | Story seen (with mark-seen on demand), typing indicator |
 | `Stories.xm` | Story download and mark-seen buttons, skipping sponsored stories |
@@ -45,7 +54,7 @@ deliberately not built (⛔).
 Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the hook, and an
 `IGTCanHook(...)` + `%init(...)` line in that file's `%ctor`.
 
-## Target facts (457.0.0)
+## Target facts (458.0.0)
 
 - Bundle ID `com.burbn.instagram`, `MinimumOSVersion` 16.3, arm64, `cryptid 0` (decrypted)
 - Most model and UI code (`IGMedia`, `IGPhoto`, `IGVideo`, `IGTabBar`…) lives in
@@ -176,7 +185,7 @@ Feather checklist:
       the App Store Instagram if both are installed
 - [ ] Keep `InstagramNotificationExtension.appex` and sign it with the same app group as the app: GRx
       moves Instagram's shared data into that group so notifications show the message, not "Missed updates"
-- [ ] Logs: in GRx settings, Debug › **Share log** sends `GRx.log` from the phone (AirDrop, Notes…).
+- [ ] Logs: in GRx settings, GRx › Troubleshooting › **Share Log** sends `GRx.log` from the phone (AirDrop, Notes…).
   With a USB cable instead:
   ```bash
   idevicesyslog | grep '\[GRx\]'

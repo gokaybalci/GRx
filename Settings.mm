@@ -122,7 +122,7 @@ void IGTExportSettings(UIViewController *from) {
 
 #pragma mark - Look
 
-static UIColor *IGTRGB(uint32_t hex) {
+UIColor *IGTRGB(uint32_t hex) {
     return [UIColor colorWithRed:((hex >> 16) & 0xFF) / 255.0 green:((hex >> 8) & 0xFF) / 255.0 blue:(hex & 0xFF) / 255.0 alpha:1];
 }
 #define kIGTBackground IGTRGB(0x0E1115)
@@ -654,7 +654,8 @@ static void IGTSetUpWindow(UIWindow *w) {
     objc_setAssociatedObject(w, &kWindowGestureKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-__attribute__((constructor)) static void IGTSettingsInit(void) {
+// Priority 102: after Migrate (101), before every other constructor, so they read registered defaults (e.g. Pure Black).
+__attribute__((constructor(102))) static void IGTSettingsInit(void) {
     if (IGTIsExtension()) { IGTLog(@"loaded, GRx %s", GRX_VERSION); return; }
     NSMutableDictionary *defaults = [NSMutableDictionary dictionary];
     IGTWalk(IGTRootPage(), nil, 0, ^(NSDictionary *item, NSString *page) {

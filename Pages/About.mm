@@ -57,17 +57,21 @@ static void IGTRestoreSettings(NSURL *url) {
              : restored ? [NSString stringWithFormat:@"Restored %d settings", restored] : @"No GRx settings in that file");
 }
 
+BOOL gIGTBulkApply;
+
 int IGTApplySettings(id plist) {
     if (![plist isKindOfClass:NSDictionary.class]) return -1;
     // Only settings this GRx knows, with the right type: a file from another version or app can't plant junk.
     NSDictionary *defaults = IGTSettingDefaults();
     __block int restored = 0;
+    gIGTBulkApply = YES;
     [(NSDictionary *)plist enumerateKeysAndObjectsUsingBlock:^(id k, id v, BOOL *stop) {
         if (![k isKindOfClass:NSString.class] || !IGTSameKind(defaults[k], v)) return;
         // Unchanged values are skipped: setting the same icon again would still show iOS's icon alert.
         if (![v isEqual:[NSUserDefaults.standardUserDefaults objectForKey:[@"grx." stringByAppendingString:k]]]) IGTSet(k, v);
         restored++;
     }];
+    gIGTBulkApply = NO;
     IGTDownloadMissingAppFont(); // the App font comes back as a name; its files may not be on this install
     return restored;
 }
@@ -92,6 +96,7 @@ static void IGTPickBackup(UINavigationController *nav) {
 
 static void IGTResetSettings(void) {
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    gIGTBulkApply = YES;
     [IGTSettingDefaults() enumerateKeysAndObjectsUsingBlock:^(NSString *k, id def, BOOL *stop) {
         NSString *full = [@"grx." stringByAppendingString:k];
         id current = [d objectForKey:full];
@@ -99,6 +104,7 @@ static void IGTResetSettings(void) {
         if (![current isEqual:def]) IGTSet(k, def);
         [d removeObjectForKey:full];
     }];
+    gIGTBulkApply = NO;
     IGTToast(@"GRx settings reset");
 }
 
@@ -149,13 +155,43 @@ static void IGTEmpty(NSURL *url) {
     for (NSURL *f in [fm contentsOfDirectoryAtURL:url includingPropertiesForKeys:nil options:0 error:nil]) [fm removeItemAtURL:f error:nil];
 }
 
+// Sizes are walked on a background queue and cached by path; the row shows "…" until its size arrives.
+static NSMutableDictionary<NSString *, NSString *> *gSizes;
+
+static void IGTMeasure(NSURL *url, void (^done)(void)) {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        NSString *text = [NSByteCountFormatter stringFromByteCount:IGTSize(url) countStyle:NSByteCountFormatterCountStyleFile];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!gSizes) gSizes = [NSMutableDictionary dictionary];
+            gSizes[url.path] = text;
+            done();
+        });
+    });
+}
+
 static NSDictionary *IGTStorageRow(NSString *title, NSString *subtitle, NSString *icon, NSURL *url) {
     return @{ @"title": title, @"subtitle": subtitle, @"icon": icon,
-              @"detail": [^{ return [NSByteCountFormatter stringFromByteCount:IGTSize(url) countStyle:NSByteCountFormatterCountStyleFile]; } copy],
+              @"detail": [^{
+                  NSString *cached = gSizes[url.path];
+                  if (!cached) { // first draw: measure once, then redraw the page on top
+                      IGTMeasure(url, ^{
+                          UIViewController *top = IGTTopViewController();
+                          if ([top isKindOfClass:UINavigationController.class]) [((UINavigationController *)top).topViewController viewWillAppear:NO];
+                      });
+                      gSizes = gSizes ?: [NSMutableDictionary dictionary];
+                      gSizes[url.path] = @"…";
+                  }
+                  return gSizes[url.path];
+              } copy],
               @"action": [^(UINavigationController *nav) {
                   IGTConfirm([NSString stringWithFormat:@"Clear %@?", title], @"Clear", ^{
-                      IGTEmpty(url);
-                      [nav.topViewController viewWillAppear:NO]; // the page reloads on appear: redraw the sizes
+                      dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                          IGTEmpty(url);
+                          dispatch_async(dispatch_get_main_queue(), ^{
+                              [gSizes removeObjectForKey:url.path]; // measured again on the redraw
+                              [nav.topViewController viewWillAppear:NO];
+                          });
+                      });
                   });
               } copy] };
 }

@@ -180,15 +180,6 @@ static void IGTRepostPost(UIView *mediaCell) {
     ((void (*)(id, SEL, id))objc_msgSend)(ufi, tap, IGTIvar(ufi, "_ufiButtonBarView")); // goes through the repost confirmation
 }
 
-static void IGTPlayVideo(NSURL *url) {
-    // AVKit is already loaded by Instagram; looked up by name so GRx doesn't link it.
-    UIViewController *viewer = [NSClassFromString(@"AVPlayerViewController") new];
-    if (!viewer) return;
-    AVPlayer *player = [AVPlayer playerWithURL:url];
-    [viewer setValue:player forKey:@"player"];
-    [IGTTopViewController() presentViewController:viewer animated:YES completion:^{ [player play]; }];
-}
-
 // Full screen view of the carousel item on screen (the UFI's page dots say which one).
 static void IGTExpandPost(UIView *mediaCell) {
     id<IGTMediaLike> media = IGTIvar(mediaCell, "_post");
@@ -305,11 +296,6 @@ static char kHoldExpandKey;
 
 // 458 hands the UFI only a GraphQL fragment (no video URLs). Search the reel's cell for a view whose
 // -media has a video/photo, or whose -video is an IGVideo (the view then stands in for the media).
-static id IGTObjGetter(id o, SEL sel) {
-    if (![o respondsToSelector:sel] || [o methodSignatureForSelector:sel].methodReturnType[0] != '@') return nil;
-    return ((id (*)(id, SEL))objc_msgSend)(o, sel);
-}
-
 static id IGTFindReelMedia(UIView *v, NSMutableArray *seen) {
     id m = IGTObjGetter(v, @selector(media)), vid = IGTObjGetter(v, @selector(video));
     if (m || vid) [seen addObject:[NSString stringWithFormat:@"%@(media=%@ video=%@)", [v class], [m class], [vid class]]];
@@ -403,9 +389,11 @@ static const NSInteger kHeaderButtonTag = 0x16C1;
 
 // Opens GRx settings straight on one of its screens (Back leads to the GRx menu).
 static void IGTOpenSettingsOn(void (^push)(UINavigationController *nav)) {
-    IGTOpenSettings();
-    UIViewController *top = IGTTopViewController();
-    if ([top isKindOfClass:UINavigationController.class]) push((UINavigationController *)top);
+    IGTUnlockSettings(^{ // with Lock Settings on, the screen only opens after Face ID
+        IGTOpenSettings();
+        UIViewController *top = IGTTopViewController();
+        if ([top isKindOfClass:UINavigationController.class]) push((UINavigationController *)top);
+    });
 }
 
 static NSArray<UIMenuElement *> *IGTHeaderMenuItems(void) {

@@ -72,7 +72,10 @@ static void IGTFinishFetch(NSString *mediaId, NSArray *viewers, NSString *failur
     if (failure) IGTLog(@"story viewers stopped: %@ (%@, %lu loaded)", mediaId, failure, (unsigned long)viewers.count);
     else IGTCommitViewers(mediaId, viewers);
     gFetching = nil;
-    IGTFetchNext();
+    if (failure) { [gQueue removeAllObjects]; return; } // rate limited, signed out or offline: don't hit the next story
+    // Like a person opening the next story's list, not a burst.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((2.0 + arc4random_uniform(2000) / 1000.0) * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ IGTFetchNext(); });
 }
 
 // One page of the viewers list, read the way Sparkle (458) reads it: "viewers" (older answers: "users"), each
@@ -124,7 +127,7 @@ static void IGTQueueViewers(NSString *mediaId) {
     IGTFetchNext();
 }
 
-// Launch: stories still under 48 hours that expired since their last update, or weren't updated for an hour.
+// Launch: stories still under 48 hours that expired since their last update, or weren't updated for 15 minutes.
 static void IGTRefreshRecentStories(void) {
     if (!IGTFlag(@"keepStoryViewers") || !IGTFlag(@"autoUpdateViewers")) return;
     double now = NSDate.date.timeIntervalSince1970;
@@ -132,7 +135,7 @@ static void IGTRefreshRecentStories(void) {
         NSDictionary *s = IGTStories()[mediaId];
         double taken = [s[@"taken"] doubleValue], expires = [s[@"expires"] doubleValue] ?: taken + 86400, updated = [s[@"updated"] doubleValue];
         if (now > taken + 48 * 3600) continue;
-        if ((now > expires && updated < expires) || now - updated > 3600) IGTQueueViewers(mediaId);
+        if ((now > expires && updated < expires) || now - updated > 900) IGTQueueViewers(mediaId);
     }
 }
 
@@ -170,7 +173,7 @@ static void IGTRecordStory(id item, id session) {
     if (![NSFileManager.defaultManager fileExistsAtPath:IGTThumbFile(mediaId).path]) IGTSaveThumb(mediaId, media);
     // Instagram hides viewers after 48 hours; fetching then would only return nothing.
     double now = NSDate.date.timeIntervalSince1970;
-    if (now - [story[@"taken"] doubleValue] < 48 * 3600 && now - [story[@"updated"] doubleValue] > 60) IGTQueueViewers(mediaId);
+    if (now - [story[@"taken"] doubleValue] < 48 * 3600 && now - [story[@"updated"] doubleValue] > 900) IGTQueueViewers(mediaId);
 }
 
 // The reel (IGStoryViewerViewModel: owner + items): the viewer's focusedModelItem (as Regram reads it) or the

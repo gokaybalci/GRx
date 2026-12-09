@@ -59,7 +59,7 @@ Features grouped by area.
 - ✅ Hide reels ads (`hideReelsAds`)
 - ➕ Reels filtering: suggested users, by like count
 - ➕ Landscape player for long videos
-- ⛔ Open password-locked reels (bypasses a lock the poster set)
+- ✅ Open password-locked reels (a button reads the code the overlay already carries; on by default, switch in Reels)
 
 ## Messages (DMs)
 - ✅ Mark messages seen myself (`dmSeenMode`); always send seen in chosen chats (`dmAlwaysSeen`); send seen when I send or reply (`dmSeenOnSend`) or react (`dmSeenOnReact`)

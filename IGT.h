@@ -40,6 +40,7 @@ void IGTExportSettings(UIViewController *from); // every setting as a .plist, sa
 NSDictionary *IGTSettingsSnapshot(void);        // every page setting's stored value, key without "grx."
 // Pages/About.mm: applies a backup (only known keys with the right type); count applied, or -1 if not a dictionary.
 int IGTApplySettings(id plist);
+extern BOOL gIGTBulkApply; // set while a restore or reset writes many settings: not user edits (Themes ignore them)
 
 // One function per page; an empty array hides the page's row in the main menu.
 NSArray<NSDictionary *> *IGTPrivacyPage(void);
@@ -81,15 +82,16 @@ NSString *IGTHexFromColor(UIColor *color);
 
 void IGTShowImage(UIImage *image);
 UIImage *IGTPillImage(void);
-UIImage *IGTPillOutlineImage(void);
 UIButton *IGTPillButton(NSString *label, void (^tap)(void));
 UIImage *IGTAppIconImage(NSString *name);
 NSString *IGTLongestText(UIView *root);
 
 // Object ivar by name, or nil if missing or not an object.
 id IGTIvar(id obj, const char *name);
-BOOL IGTBoolIvar(id obj, const char *name);
 id IGTSafeValue(id obj, NSString *key); // KVC that returns nil instead of throwing
+id IGTObjGetter(id obj, SEL sel);       // calls a getter only if it returns an object
+void IGTPlayVideo(NSURL *url);          // system full-screen player
+UIColor *IGTRGB(uint32_t hex);          // 0xRRGGBB
 
 // Retains a block as a gesture/control target.
 @interface IGTBlockTarget : NSObject

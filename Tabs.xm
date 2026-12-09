@@ -68,12 +68,15 @@ static CGRect IGTApplyFloating(UIView *bar, NSArray<UIView *> *buttons) {
 }
 
 static NSDictionary<NSString *, NSString *> *IGTTabFlags(void) {
-    return @{
+    static NSDictionary *flags;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ flags = @{
         @"explore-tab": @"hideTabExplore",
         @"reels-tab": @"hideTabReels",
         @"camera-tab": @"hideTabCreate",
         @"direct-inbox-tab": @"hideTabInbox",
-    };
+    }; });
+    return flags;
 }
 
 %group TabBar
