@@ -1,18 +1,18 @@
 """Render GRx's alternate app icons into icons/ (build_ipa.py installs them in place of Instagram's).
 
 usage: python3 -I tools/make_icons.py
-Each icon is its own concept, drawn at 2048px and downsampled. iOS masks the corners itself.
+Instagram's camera glyph in ten styles plus GRx's pill, drawn at 2048px and downsampled. iOS masks the corners itself.
 """
 import math
 import os
 import random
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 N = 2048
 SIZES = {'@2x': 120, '@3x': 180, '-iPad@2x': 152, '-iPadPro@2x': 167}
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'icons')
-SERIF = '/usr/share/fonts/google-noto/NotoSerif-BlackItalic.ttf'
+SANS = '/usr/share/fonts/google-noto/NotoSans-Bold.ttf'
 
 
 def rgb(h):
@@ -31,221 +31,209 @@ def circle_mask(cx, cy, r):
     return m
 
 
-def pt(cx, cy, r, deg):
-    a = math.radians(deg)
-    return cx + r * math.cos(a), cy + r * math.sin(a)
+def ramp(gray, colors):
+    """Color an L image by mapping 0..255 through evenly spaced colors."""
+    stops = [rgb(c) for c in colors]
+    luts = [[], [], []]
+    for v in range(256):
+        t = v / 255 * (len(stops) - 1)
+        i = min(int(t), len(stops) - 2)
+        f = t - i
+        for ch in range(3):
+            luts[ch].append(round(stops[i][ch] + (stops[i + 1][ch] - stops[i][ch]) * f))
+    return Image.merge('RGB', [gray.point(luts[ch]) for ch in range(3)])
 
 
-def aperture():
-    img = vgrad(N, N, '#1c2140', '#06070f')
-    c, R, r_in = N / 2, 0.36 * N, 0.11 * N
-    colors = ['#feda75', '#fa7e1e', '#d62976', '#962fbf', '#4f5bd5', '#2ec4b6']
-    blades = Image.new('RGB', (N, N))
-    d = ImageDraw.Draw(blades)
-    for k in range(6):
-        a0, a1 = k * 60, (k + 1) * 60
-        poly = [pt(c, c, r_in, a0), pt(c, c, r_in, a1), pt(c, c, 1.6 * R, a1 + 25), pt(c, c, 1.6 * R, a0 + 25)]
-        d.polygon(poly, fill=rgb(colors[k]))
-        d.line(poly[:1] + poly[3:], fill=(6, 7, 15), width=round(0.012 * N))  # blade seam
-    img.paste(blades, mask=circle_mask(c, c, R))
-    ImageDraw.Draw(img).ellipse((c - R, c - R, c + R, c + R), outline=(235, 235, 245), width=round(0.025 * N))
+def diag():
+    """Gradient from the bottom-left corner (0) to the top-right (255)."""
+    down = Image.linear_gradient('L').resize((N, N))  # 0 at the top
+    return Image.blend(down.transpose(Image.FLIP_TOP_BOTTOM), down.transpose(Image.TRANSPOSE), 0.5)
+
+
+def glyph(w, s=1.0, dx=0.0, dy=0.0):
+    """Instagram's camera glyph (rounded square, lens, dot) as a mask; w is the stroke width as a fraction of N."""
+    m = Image.new('L', (N, N))
+    d = ImageDraw.Draw(m)
+    c, h, w = (0.5 + dx) * N, 0.5 + dy, round(w * N)
+    cy = h * N
+    a = 0.25 * s * N
+    d.rounded_rectangle((c - a, cy - a, c + a, cy + a), 0.13 * s * N, outline=255, width=w)
+    r = 0.115 * s * N
+    d.ellipse((c - r, cy - r, c + r, cy + r), outline=255, width=w)
+    p, q = c + 0.135 * s * N, cy - 0.135 * s * N
+    r = 0.032 * s * N
+    d.ellipse((p - r, q - r, p + r, q + r), fill=255)
+    return m
+
+
+def shift(mask, dx, dy):
+    return ImageChops.offset(mask, round(dx * N), round(dy * N))
+
+
+def emboss(img, mask, fill, hi, lo, depth=0.02, soft=0.015):
+    """Raised glyph: a soft drop shadow, the fill, and a lit top-left rim."""
+    shadow = shift(mask, depth, depth).filter(ImageFilter.GaussianBlur(soft * N)).point(lambda a: a * 0.7)
+    img.paste(Image.new('RGB', (N, N), rgb(lo)), mask=shadow)
+    img.paste(fill if isinstance(fill, Image.Image) else Image.new('RGB', (N, N), rgb(fill)), mask=mask)
+    rim = ImageChops.subtract(mask, shift(mask, depth / 2, depth / 2)).filter(ImageFilter.GaussianBlur(0.004 * N))
+    img.paste(Image.new('RGB', (N, N), rgb(hi)), mask=rim)
     return img
 
 
-def polaroid():
-    img = vgrad(N, N, '#f3e9d2', '#d9c7a1')
-    card = Image.new('RGBA', (N, N))
-    d = ImageDraw.Draw(card)
-    x0, y0, x1, y1 = 0.24 * N, 0.17 * N, 0.76 * N, 0.83 * N
-    d.rounded_rectangle((x0, y0, x1, y1), radius=0.02 * N, fill=(252, 250, 245, 255))
-    px0, py0, px1, py1 = x0 + 0.04 * N, y0 + 0.04 * N, x1 - 0.04 * N, y1 - 0.17 * N
-    stripes = ['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51']
-    h = (py1 - py0) / len(stripes)
-    for i, s in enumerate(stripes):
-        d.rectangle((px0, py0 + i * h, px1, py0 + (i + 1) * h), fill=rgb(s))
-    sun = (px0 + px1) / 2, py0 + 0.55 * (py1 - py0), 0.11 * N
-    d.ellipse((sun[0] - sun[2], sun[1] - sun[2], sun[0] + sun[2], sun[1] + sun[2]), fill=(255, 243, 214, 255))
-    d.rectangle((px0, sun[1], px1, py1), fill=rgb('#264653'))  # sun setting into the sea
-    card = card.rotate(-9, resample=Image.BICUBIC, center=(N / 2, N / 2))
-    shadow = Image.new('RGBA', (N, N), (60, 40, 10, 0))
-    shadow.putalpha(card.getchannel('A').point(lambda a: a * 0.45).filter(ImageFilter.GaussianBlur(0.03 * N)))
-    img.paste(shadow, (round(0.02 * N), round(0.035 * N)), shadow)
-    img.paste(card, (0, 0), card)
+def blobs(img, spots, blur):
+    d = ImageDraw.Draw(img)
+    for (x, y, r, col) in spots:
+        d.ellipse(((x - r) * N, (y - r) * N, (x + r) * N, (y + r) * N), fill=rgb(col))
+    return img.filter(ImageFilter.GaussianBlur(blur * N))
+
+
+# Light
+
+def clay():
+    img = Image.composite(Image.new('RGB', (N, N), rgb('#fcd58e')), Image.new('RGB', (N, N), rgb('#f6a3c9')), diag())
+    return emboss(img, glyph(0.075), '#fde6df', '#ffffff', '#c46a86', depth=0.025, soft=0.025)
+
+
+def line():
+    img = Image.new('RGB', (N, N), rgb('#f7f0e4'))
+    img.paste(Image.new('RGB', (N, N), rgb('#1c1a18')), mask=glyph(0.01, s=0.92, dx=-0.045, dy=0.045))
+    img.paste(Image.new('RGB', (N, N), rgb('#c4664a')), mask=glyph(0.012))
     return img
 
 
-def neon():
-    img = Image.new('RGB', (N, N), rgb('#07020f'))
-    w = round(0.035 * N)
+def retro():
+    img = Image.new('RGB', (N, N), rgb('#ecdcb9'))
+    d = ImageDraw.Draw(img)
+    bands = ['#3c7f7d', '#e8b04b', '#e2782f', '#b44a2c']
+    bw = 0.07 * N
+    for i, col in enumerate(bands):  # wavy 70s stripes running behind the camera
+        top = [(x, 0.36 * N + i * bw + 0.06 * N * math.sin(x / N * 2 * math.pi)) for x in range(0, N + 1, 16)]
+        d.polygon(top + [(x, y + bw) for x, y in reversed(top)], fill=rgb(col))
+    k = rgb('#4a2e1c')
+    d.rounded_rectangle((0.2 * N, 0.24 * N, 0.8 * N, 0.76 * N), 0.07 * N, fill=rgb('#f3e7cb'), outline=k,
+                        width=round(0.02 * N))
+    for i, col in enumerate(bands):  # the old camera's rainbow stripe
+        x = 0.31 * N + i * 0.035 * N
+        d.rectangle((x, 0.25 * N, x + 0.035 * N, 0.4 * N), fill=rgb(col))
+    d.rounded_rectangle((0.62 * N, 0.31 * N, 0.71 * N, 0.37 * N), 0.012 * N, fill=k)
+    c = N / 2 + 0.03 * N
+    for r, col in ((0.17, '#4a2e1c'), (0.14, '#d9822b'), (0.09, '#3b2416')):
+        d.ellipse((N / 2 - r * N, c - r * N, N / 2 + r * N, c + r * N), fill=rgb(col))
+    d.ellipse((0.53 * N, c - 0.06 * N, 0.56 * N, c - 0.03 * N), fill=(255, 245, 225))
+    return img
 
-    def tube(draw_fn, color):
-        layer = Image.new('L', (N, N))
-        draw_fn(ImageDraw.Draw(layer), w)
-        for blur, strength in ((0.06, 1.0), (0.02, 1.0)):
-            glow = layer.filter(ImageFilter.GaussianBlur(blur * N)).point(lambda a: min(255, a * 2))
-            img.paste(Image.new('RGB', (N, N), color), mask=glow.point(lambda a: a * strength))
-        core = Image.new('L', (N, N))
-        draw_fn(ImageDraw.Draw(core), w // 3)
-        img.paste(Image.new('RGB', (N, N), (255, 240, 250)), mask=core)
 
-    tube(lambda d, w: d.rounded_rectangle((0.22 * N, 0.22 * N, 0.78 * N, 0.78 * N), 0.16 * N, outline=255, width=w),
-         rgb('#ff2bd6'))
-    tube(lambda d, w: d.ellipse((0.37 * N, 0.37 * N, 0.63 * N, 0.63 * N), outline=255, width=w), rgb('#2bf0ff'))
-    tube(lambda d, w: d.ellipse((0.64 * N, 0.29 * N, 0.69 * N, 0.34 * N), outline=255, width=w), rgb('#2bf0ff'))
+def doodle():
+    img = blobs(Image.new('RGB', (N, N), rgb('#fbfaf7')),
+                ((0.42, 0.45, 0.2, '#f7a9a0'), (0.58, 0.58, 0.18, '#fbc58f'), (0.5, 0.42, 0.12, '#f39bb8')), 0.05)
+    img.paste(Image.new('RGB', (N, N), rgb('#f28c95')), mask=circle_mask(N / 2, N / 2, 0.1 * N))
+    ink = Image.new('RGB', (N, N), rgb('#2a2321'))
+    rnd = random.Random(5)
+    for _ in range(3):  # a few loose passes like a pen sketch
+        m = glyph(0.009, dx=rnd.uniform(-0.008, 0.008), dy=rnd.uniform(-0.008, 0.008))
+        img.paste(ink, mask=m.rotate(rnd.uniform(-1.5, 1.5), resample=Image.BICUBIC))
     return img
 
 
 def glass():
-    img = Image.new('RGB', (N, N), rgb('#120c2a'))
-    d = ImageDraw.Draw(img)
-    for (x, y, r, col) in ((0.2, 0.25, 0.32, '#ff4fa3'), (0.85, 0.3, 0.3, '#ffa63d'),
-                           (0.3, 0.9, 0.35, '#3d7bff'), (0.85, 0.85, 0.25, '#8b5cf6')):
-        d.ellipse(((x - r) * N, (y - r) * N, (x + r) * N, (y + r) * N), fill=rgb(col))
-    img = img.filter(ImageFilter.GaussianBlur(0.09 * N))
-    box = (round(0.2 * N), round(0.2 * N), round(0.8 * N), round(0.8 * N))
-    pane = Image.new('L', (N, N))
-    ImageDraw.Draw(pane).rounded_rectangle(box, 0.15 * N, fill=255)
-    frosted = Image.blend(img.filter(ImageFilter.GaussianBlur(0.05 * N)), Image.new('RGB', (N, N), 'white'), 0.28)
-    img.paste(frosted, mask=pane)
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle(box, 0.15 * N, outline=(255, 255, 255), width=round(0.008 * N))
-    d.ellipse((0.38 * N, 0.38 * N, 0.62 * N, 0.62 * N), outline=(255, 255, 255), width=round(0.04 * N))
-    d.ellipse((0.66 * N, 0.29 * N, 0.71 * N, 0.34 * N), fill=(255, 255, 255))
+    img = blobs(Image.new('RGB', (N, N), rgb('#f1ecf7')),
+                ((0.15, 0.2, 0.35, '#f9b3d1'), (0.9, 0.2, 0.3, '#ade3f5'), (0.2, 0.9, 0.35, '#fde3a6'),
+                 (0.85, 0.85, 0.3, '#d6c1f5')), 0.1)
+    mask = glyph(0.07)
+    frost = Image.blend(img, Image.new('RGB', (N, N), 'white'), 0.7)
+    return emboss(img, mask, frost, '#ffffff', '#9c7fb8', depth=0.02, soft=0.03)
+
+
+# Dark
+
+def neon():
+    img = vgrad(N, N, '#101a33', '#07060f')
+
+    def tube(mask, color):
+        for blur in (0.05, 0.015):
+            glow = mask.filter(ImageFilter.GaussianBlur(blur * N)).point(lambda a: min(255, a * 2))
+            img.paste(color, mask=glow)
+        core = mask.filter(ImageFilter.MinFilter(9))
+        img.paste(Image.new('RGB', (N, N), (255, 240, 252)), mask=core)
+
+    sweep = ramp(Image.linear_gradient('L').rotate(90).resize((N, N)), ['#2bd9ff', '#7b5cff', '#ff2bd6'])
+    tube(glyph(0.03), sweep)
     return img
 
 
+def gold():
+    img = Image.new('RGB', (N, N), rgb('#121214'))
+    veins = Image.new('L', (N, N))
+    d = ImageDraw.Draw(veins)
+    rnd = random.Random(11)
+    for _ in range(7):  # marble veins
+        x, y = rnd.random() * N, rnd.random() * N
+        pts = [(x, y)]
+        for _ in range(8):
+            x, y = x + rnd.uniform(0.02, 0.12) * N, y + rnd.uniform(-0.08, 0.08) * N
+            pts.append((x, y))
+        d.line(pts, fill=rnd.randrange(90, 180), width=rnd.choice((6, 10, 14)), joint='curve')
+    img.paste(Image.new('RGB', (N, N), rgb('#6b6b70')), mask=veins.filter(ImageFilter.GaussianBlur(4)))
+    return emboss(img, glyph(0.065), vgrad(N, N, '#f8e49a', '#a6772a'), '#fff6cc', '#000000', depth=0.015)
+
+
+def holo():
+    img = vgrad(N, N, '#2b2050', '#0b0a1b')
+    foil = ramp(diag(), ['#ffb3d9', '#b3c7ff', '#a6fff0', '#fff1a6', '#ffb3d9', '#c9a6ff'])
+    return emboss(img, glyph(0.07), foil, '#ffffff', '#000000', depth=0.012)
+
+
 def pixel():
-    g = 16
-    pal = {'bg': rgb('#5b2a86'), 'bg2': rgb('#6a3596'), 'K': rgb('#1b1029'), 'W': rgb('#f7f3e8'),
-           'G': rgb('#cfc6b8'), 'L': rgb('#3fa7f5'), 'D': rgb('#1d5fa8'), 'H': (255, 255, 255), 'R': rgb('#ff4d6d')}
+    g = 24
     small = Image.new('RGB', (g, g))
+    hues = ['#feda75', '#fa7e1e', '#d62976', '#962fbf', '#4f5bd5']
+    lo, hi = 5, 18
     for y in range(g):
         for x in range(g):
-            body = 1 <= x <= 14 and 4 <= y <= 13
-            bump = 3 <= x <= 6 and 2 <= y <= 4
-            edge = (body and (x in (1, 14) or y in (4, 13))) or (bump and (x in (3, 6) or y == 2))
-            dist = math.hypot(x - 7.5, y - 8.5)
-            c = pal['bg'] if (x + y) % 2 else pal['bg2']
-            if body or bump:
-                c = pal['K'] if edge else (pal['G'] if y >= 12 else pal['W'])
-                if dist < 3.2:
-                    c = pal['K']
-                if dist < 2.3:
-                    c = pal['D'] if x + y > 16 else pal['L']
-                if (x, y) == (6, 7):
-                    c = pal['H']
-                if (x, y) in ((11, 6), (12, 6)):
-                    c = pal['R']
+            c = rgb('#2c313c') if x % 2 == y % 2 else rgb('#262a33')  # checker grid
+            block = lo <= x <= hi and lo <= y <= hi and min(x - lo, hi - x) + min(y - lo, hi - y) >= 2
+            if block:
+                t = ((x - lo) + (hi - y)) / (2 * (hi - lo) + 1)  # bottom-left warm to top-right cool
+                c = rgb(hues[int(t * len(hues))])
+                ring = 7 <= x <= 16 and 7 <= y <= 16 and (x in (7, 16) or y in (7, 16))
+                corner = x in (7, 16) and y in (7, 16)
+                lens = 1.6 <= math.hypot(x - 11.5, y - 11.5) <= 2.7
+                if (ring and not corner) or lens or (x, y) == (14, 9):
+                    c = (255, 255, 255)
             small.putpixel((x, y), c)
     return small.resize((N, N), Image.NEAREST)
 
 
-def orbit():
-    img = Image.radial_gradient('L').resize((N, N))
-    img = Image.composite(Image.new('RGB', (N, N), rgb('#04020c')), Image.new('RGB', (N, N), rgb('#2a1a6e')), img)
-    d = ImageDraw.Draw(img)
-    rnd = random.Random(7)
-    for _ in range(140):
-        x, y, s = rnd.random() * N, rnd.random() * N, rnd.choice((3, 4, 6, 9))
-        d.ellipse((x - s, y - s, x + s, y + s), fill=(255, 255, 255))
-    c, r, angle = N / 2, 0.24 * N, -22
-    ring = Image.new('L', (N, N))
-    ImageDraw.Draw(ring).ellipse((c - 0.44 * N, c - 0.1 * N, c + 0.44 * N, c + 0.1 * N), outline=255,
-                                 width=round(0.03 * N))
-    ring = ring.rotate(angle, resample=Image.BICUBIC)
-    front = Image.new('L', (N, N))
-    ImageDraw.Draw(front).rectangle((0, c, N, N), fill=255)
-    front = Image.composite(ring, Image.new('L', (N, N)), front.rotate(angle))
-    ring_color = Image.new('RGB', (N, N), rgb('#ffd7a8'))
-    img.paste(ring_color, mask=ring)
-    img.paste(vgrad(N, N, '#ffb347', '#ff2e88'), mask=circle_mask(c, c, r))
-    shade = circle_mask(c + 0.08 * N, c - 0.08 * N, r).point(lambda a: 255 - a)
-    img.paste(Image.new('RGB', (N, N), rgb('#7a0f52')), mask=Image.composite(shade, Image.new('L', (N, N)),
-                                                                              circle_mask(c, c, r)).point(lambda a: a // 2))
-    img.paste(ring_color, mask=front)
+def stealth():
+    img = vgrad(N, N, '#2c2c2f', '#0f0f11')
+    return emboss(img, glyph(0.07), '#1b1b1d', '#55555b', '#000000', depth=0.018)
+
+
+# GRx's own mark, the same pill the settings header draws (IGTPillImage in Helpers.mm)
+
+def grx():
+    img = vgrad(N, N, '#1d1d22', '#050506')
+    pill = Image.new('L', (N, N))
+    d = ImageDraw.Draw(pill)
+    c, L, T, w = N / 2, 0.5 * N, 0.22 * N, round(0.04 * N)
+    box = (c - L / 2, c - T / 2, c + L / 2, c + T / 2)
+    half = Image.new('L', (N, N))
+    ImageDraw.Draw(half).rounded_rectangle(box, T / 2, fill=255)
+    ImageDraw.Draw(half).rectangle((c, 0, N, N), fill=0)
+    pill.paste(half, mask=half)
+    d.rounded_rectangle(box, T / 2, outline=255, width=w)
+    sy, sw = c - 0.045 * N, round(0.028 * N)
+    d.line((c - 0.17 * N, sy, c - 0.08 * N, sy), fill=0, width=sw)  # shine cut out of the solid half
+    d.line((c + 0.07 * N, sy, c + 0.1 * N, sy), fill=255, width=sw)
+    pill = pill.rotate(45, resample=Image.BICUBIC).transform((N, N), Image.AFFINE, (1, 0, 0, 0, 1, 0.09 * N))
+    img.paste(Image.new('RGB', (N, N), 'white'), mask=pill)
+    font = ImageFont.truetype(SANS, round(0.17 * N))
+    ImageDraw.Draw(img).text((c, 0.8 * N), 'GRx', font=font, fill=(255, 255, 255), anchor='mm')
     return img
 
 
-def sticker():
-    img = Image.new('RGB', (N, N), rgb('#ffd23f'))
-    d = ImageDraw.Draw(img)
-    rnd = random.Random(3)
-    cols = ['#ff4f79', '#3bceac', '#540d6e', '#1b1b1b', '#ffffff']
-    w = round(0.018 * N)
-    for _ in range(22):
-        x, y, col = rnd.random() * N, rnd.random() * N, rgb(rnd.choice(cols))
-        kind, s = rnd.randrange(3), 0.035 * N
-        if kind == 0:
-            d.ellipse((x - s / 2, y - s / 2, x + s / 2, y + s / 2), fill=col)
-        elif kind == 1:
-            d.polygon([(x, y - s), (x + s, y + s), (x - s, y + s)], outline=col, width=w)
-        else:
-            d.line([(x + i * s * 0.6, y + (s * 0.5 if i % 2 else -s * 0.5)) for i in range(5)], fill=col, width=w,
-                   joint='curve')
-    k, off = rgb('#1b1b1b'), 0.03 * N
-    box = (0.21 * N, 0.21 * N, 0.77 * N, 0.77 * N)
-    ow = round(0.03 * N)
-    d.rounded_rectangle([v + off for v in box], 0.13 * N, fill=k)  # hard offset shadow
-    d.rounded_rectangle(box, 0.13 * N, fill=(255, 255, 255), outline=k, width=ow)
-    d.ellipse((0.35 * N, 0.35 * N, 0.63 * N, 0.63 * N), fill=rgb('#ff4f79'), outline=k, width=ow)
-    d.ellipse((0.43 * N, 0.41 * N, 0.48 * N, 0.46 * N), fill=(255, 255, 255))
-    d.ellipse((0.63 * N, 0.28 * N, 0.69 * N, 0.34 * N), fill=k)
-    return img
-
-
-def monogram():
-    img = Image.new('RGB', (N, N), rgb('#0d0d0d'))
-    mask = Image.new('L', (N, N))
-    font = ImageFont.truetype(SERIF, round(1.1 * N))
-    ImageDraw.Draw(mask).text((0.52 * N, 0.36 * N), 'g', font=font, fill=255, anchor='mm')
-    fill = vgrad(N, N, '#ffe29f', '#ff3c6e')
-    img.paste(fill, mask=mask)
-    return img
-
-
-def eye():
-    img = vgrad(N, N, '#ff5f6d', '#ffc371')
-    c, r = N / 2, 0.62 * N
-    white = Image.composite(circle_mask(c, c - 0.42 * N, r), Image.new('L', (N, N)), circle_mask(c, c + 0.42 * N, r))
-    shadow = white.filter(ImageFilter.GaussianBlur(0.03 * N)).point(lambda a: a // 3)
-    img.paste(Image.new('RGB', (N, N), rgb('#7a1530')), (0, round(0.02 * N)), shadow)
-    img.paste(Image.new('RGB', (N, N), rgb('#fffaf3')), mask=white)
-    iris = Image.composite(circle_mask(c, c, 0.17 * N), Image.new('L', (N, N)), white)
-    img.paste(vgrad(N, N, '#2b59c3', '#11204f'), mask=iris)
-    d = ImageDraw.Draw(img)
-    p = 0.075 * N
-    d.ellipse((c - p, c - p, c + p, c + p), fill=rgb('#05070f'))
-    d.ellipse((c + 0.03 * N, c - 0.09 * N, c + 0.08 * N, c - 0.04 * N), fill=(255, 255, 255))
-    return img
-
-
-def synthwave():
-    img = vgrad(N, N, '#1a0b3d', '#c2185b')
-    d = ImageDraw.Draw(img)
-    horizon = 0.64 * N
-    c, r = N / 2, 0.27 * N
-    sun = circle_mask(c, horizon - 0.07 * N, r)
-    bands = ImageDraw.Draw(sun)
-    y, gap = horizon - 0.12 * N, 0.012 * N
-    while y < horizon:  # widening slits across the lower half of the sun
-        bands.rectangle((0, y, N, y + gap), fill=0)
-        y += 0.045 * N
-        gap *= 1.35
-    img.paste(vgrad(N, N, '#ffe66d', '#ff3d7f'), mask=sun)
-    d.rectangle((0, horizon, N, N), fill=rgb('#12002b'))
-    line, w = rgb('#ff2bd6'), round(0.008 * N)
-    for i in range(-8, 9):
-        d.line([(c + i * 0.06 * N, horizon), (c + i * 0.35 * N, N)], fill=line, width=w)
-    y, step = horizon, 0.02 * N
-    while y < N:
-        d.line([(0, y), (N, y)], fill=line, width=w)
-        step *= 1.45
-        y += step
-    return img
-
-
-ICONS = {'Aperture': aperture, 'Polaroid': polaroid, 'Neon': neon, 'Glass': glass, 'Pixel': pixel,
-         'Orbit': orbit, 'Sticker': sticker, 'Monogram': monogram, 'Eye': eye, 'Synthwave': synthwave}
+ICONS = {'Clay': clay, 'Line': line, 'Retro': retro, 'Doodle': doodle, 'Glass': glass,
+         'Neon': neon, 'Gold': gold, 'Holo': holo, 'Pixel': pixel, 'Stealth': stealth, 'GRx': grx}
 
 
 def main():
