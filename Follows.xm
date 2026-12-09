@@ -61,7 +61,7 @@ static BOOL IGTValidFollowData(NSDictionary *data) {
         if ([key isEqual:@"scans"]) { if (![entry isKindOfClass:NSNumber.class]) return NO; continue; }
         if (![entry isKindOfClass:NSDictionary.class] || ![entry[@"name"] isKindOfClass:NSString.class]
             || ![entry[@"snapshot"] isKindOfClass:NSDictionary.class]) return NO;
-        for (NSString *k in @[@"pics", @"private"]) if (entry[k] && ![entry[k] isKindOfClass:NSDictionary.class]) return NO;
+        for (NSString *k in @[@"pics", @"private", @"names", @"verified"]) if (entry[k] && ![entry[k] isKindOfClass:NSDictionary.class]) return NO;
         if (entry[@"changes"] && ![entry[@"changes"] isKindOfClass:NSArray.class]) return NO;
         if ([entry[@"snapshot"] count] > 2 * kIGTFollowLimit) return NO;
     }
@@ -77,7 +77,33 @@ void IGTReplaceFollowData(NSDictionary *data) {
 
 NSInteger IGTFollowScanCount(void) { return [IGTFollowsData()[@"scans"] integerValue]; }
 
-static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSString *, NSString *> *scan, NSDictionary *pics, NSDictionary *privates) {
+// The picture's file name: stable for one picture while the URL's signature and expiry change (as Regram does).
+static NSString *IGTPicKey(id url) {
+    return [url isKindOfClass:NSString.class] ? [NSURL URLWithString:url].path.lastPathComponent : nil;
+}
+
+// What changed on one profile between two scans, for Profile updates. A field the old scan didn't record is skipped.
+static NSArray<NSString *> *IGTProfileChanges(NSString *pk, NSDictionary *old, NSDictionary *pics, NSDictionary *privates,
+                                              NSDictionary *names, NSDictionary *verified) {
+    NSMutableArray *out = [NSMutableArray array];
+    if ([old[@"names"] isKindOfClass:NSDictionary.class]) {
+        NSString *was = old[@"names"][pk] ?: @"", *now = names[pk] ?: @"";
+        if (![was isEqual:now])
+            [out addObject:was.length && now.length ? [NSString stringWithFormat:@"Changed name from “%@” to “%@”", was, now]
+                         : now.length ? [NSString stringWithFormat:@"Added name “%@”", now]
+                                      : [NSString stringWithFormat:@"Removed name “%@”", was]];
+    }
+    NSString *wasPic = IGTPicKey(old[@"pics"][pk]), *nowPic = IGTPicKey(pics[pk]);
+    if (wasPic.length && nowPic.length && ![wasPic isEqual:nowPic]) [out addObject:@"Changed profile picture"];
+    if ([old[@"private"] isKindOfClass:NSDictionary.class] && [old[@"private"][pk] boolValue] != [privates[pk] boolValue])
+        [out addObject:[privates[pk] boolValue] ? @"Made account private" : @"Made account public"];
+    if ([old[@"verified"] isKindOfClass:NSDictionary.class] && [old[@"verified"][pk] boolValue] != [verified[pk] boolValue])
+        [out addObject:[verified[pk] boolValue] ? @"Now verified" : @"No longer verified"];
+    return out;
+}
+
+static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSString *, NSString *> *scan, NSDictionary *pics, NSDictionary *privates,
+                          NSDictionary *names, NSDictionary *verified) {
     NSMutableDictionary *data = IGTFollowsData();
     NSMutableDictionary *entry = [data[typeKey] mutableCopy] ?: [NSMutableDictionary dictionary];
     NSDictionary *previous = entry[@"snapshot"];
@@ -86,13 +112,16 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
         NSMutableDictionary *lost = [NSMutableDictionary dictionary], *gained = [NSMutableDictionary dictionary];
         for (NSString *pk in previous) if (!scan[pk]) lost[pk] = previous[pk];
         NSMutableDictionary *renamed = [NSMutableDictionary dictionary]; // pk → old username
+        NSMutableDictionary *updated = [NSMutableDictionary dictionary]; // pk → @[what changed]
         for (NSString *pk in scan) {
-            if (!previous[pk]) gained[pk] = scan[pk];
-            else if (![previous[pk] isEqual:scan[pk]]) renamed[pk] = previous[pk];
+            if (!previous[pk]) { gained[pk] = scan[pk]; continue; }
+            if (![previous[pk] isEqual:scan[pk]]) renamed[pk] = previous[pk];
+            NSArray *what = IGTProfileChanges(pk, entry, pics, privates, names, verified);
+            if (what.count) updated[pk] = what;
         }
-        if (lost.count || gained.count || renamed.count) {
+        if (lost.count || gained.count || renamed.count || updated.count) {
             NSMutableArray *changes = [entry[@"changes"] mutableCopy] ?: [NSMutableArray array];
-            [changes insertObject:@{ @"date": IGTNow(), @"lost": lost, @"gained": gained, @"renamed": renamed } atIndex:0];
+            [changes insertObject:@{ @"date": IGTNow(), @"lost": lost, @"gained": gained, @"renamed": renamed, @"updated": updated } atIndex:0];
             while (changes.count > 50) [changes removeLastObject];
             entry[@"changes"] = changes;
         }
@@ -102,6 +131,8 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
     entry[@"snapshot"] = scan;
     entry[@"pics"] = pics;
     entry[@"private"] = privates;
+    entry[@"names"] = names;
+    entry[@"verified"] = verified;
     entry[@"name"] = name;
     entry[@"date"] = IGTNow();
     for (NSString *key in data.allKeys) // older versions keyed lists by Instagram's list type number
@@ -152,6 +183,8 @@ id IGTFindUserSession(void) {
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *scan;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *pics; // pk → profile picture URL
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *privates; // pk → YES for private accounts
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *names;    // pk → full name, when set
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *verified; // pk → YES for verified accounts
 @property (nonatomic, copy) void (^done)(BOOL ok);
 @property (nonatomic) NSUInteger processed; // allResults already read: each page only reads what is new
 @property (nonatomic) NSUInteger stamp;     // bumps on every answer, so the watchdog can tell a stall
@@ -166,6 +199,8 @@ id IGTFindUserSession(void) {
     s.scan = [NSMutableDictionary dictionary];
     s.pics = [NSMutableDictionary dictionary];
     s.privates = [NSMutableDictionary dictionary];
+    s.names = [NSMutableDictionary dictionary];
+    s.verified = [NSMutableDictionary dictionary];
     NSString *path = [NSString stringWithFormat:@"/friendships/%@/%@/", pk, name.lowercaseString];
     s.source = [[objc_getClass("IGUserListNetworkDataSource") alloc] initWithUserSession:session fetchPath:path
                                                                endpointLoggingIdentifier:@"grx_follow_tracker"];
@@ -189,7 +224,7 @@ id IGTFindUserSession(void) {
 - (void)finish:(BOOL)ok why:(NSString *)why {
     if (!self.done) return;
     IGTLog(@"follow scan %@: %@ (%lu users)", ok ? @"finished" : @"stopped", why, (unsigned long)self.scan.count);
-    if (ok) IGTCommitScan(self.name, self.name, self.scan, self.pics, self.privates);
+    if (ok) IGTCommitScan(self.name, self.name, self.scan, self.pics, self.privates, self.names, self.verified);
     void (^done)(BOOL) = self.done;
     self.done = nil;
     [self.source setDelegate:nil];
@@ -209,6 +244,9 @@ id IGTFindUserSession(void) {
         NSString *pic = IGTProfilePicURL(user);
         if (pk.length && pic.length) self.pics[pk] = pic;
         if (pk.length && [IGTSafeValue(user, @"isPrivate") boolValue]) self.privates[pk] = @YES;
+        id fullName = IGTSafeValue(user, @"fullName");
+        if (pk.length && [fullName isKindOfClass:NSString.class] && [fullName length]) self.names[pk] = fullName;
+        if (pk.length && [IGTSafeValue(user, @"isVerified") boolValue]) self.verified[pk] = @YES;
     }
     if (self.scan.count > kIGTFollowLimit) return [self finish:NO why:@"over the limit"];
     if (![self.source moreUsersAvailable]) return [self finish:YES why:@"complete"];

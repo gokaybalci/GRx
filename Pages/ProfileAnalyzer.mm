@@ -369,6 +369,18 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
                 [seenRenames addObject:seen];
                 [updates addObject:@[now, [NSString stringWithFormat:@"was @%@ · %@", change[@"renamed"][pk], when], pics[pk] ?: @""]];
             }
+            NSDictionary *updated = [change[@"updated"] isKindOfClass:NSDictionary.class] ? change[@"updated"] : nil;
+            for (NSString *pk in updated) {
+                NSString *now = followers[pk] ?: following[pk];
+                if (!now || ![updated[pk] isKindOfClass:NSArray.class]) continue;
+                for (NSString *what in updated[pk]) {
+                    if (![what isKindOfClass:NSString.class]) continue;
+                    NSString *seen = [NSString stringWithFormat:@"%@ %@ %@", pk, what, when]; // mutuals show up in both lists
+                    if ([seenRenames containsObject:seen]) continue;
+                    [seenRenames addObject:seen];
+                    [updates addObject:@[now, [NSString stringWithFormat:@"%@ · %@", what, when], pics[pk] ?: @""]];
+                }
+            }
         }
     }
 
