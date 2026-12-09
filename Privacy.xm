@@ -3,6 +3,7 @@
 #import <objc/message.h>
 
 @interface IGMainStoryTrayDataSource : NSObject @end
+@interface IGStoryTrayViewModel : NSObject @end
 @interface IGStoryViewerItemSeenReporter : NSObject
 - (void)reportSeenItem:(id)item sectionController:(id)sectionController;
 @end
@@ -73,8 +74,6 @@ static NSString *IGTText(id v) {
 static __weak IGStoryViewerItemSeenReporter *gPendingReporter;
 static __weak id gPendingReportItem, gPendingReportSection;
 static BOOL gBypassSeenBlock;
-// Owners (pk) whose story was held back this launch; the tray moves them back, ring kept.
-static NSMutableSet<NSString *> *gWatchedOwners;
 // Media ids of held-back stories → when watched. Regram matches tray reels by their newest story (sortedItems →
 // _mediaItem_mediaItem → mediaId) in a saved store, so the order survives relaunches; stories expire after 24 h.
 static NSMutableDictionary<NSString *, NSNumber *> *gWatchedMedia;
@@ -112,7 +111,6 @@ void IGTMarkCurrentStorySeen(BOOL quiet) {
     id media = [item isKindOfClass:objc_getClass("IGMedia")] ? item : IGTGet(item, @selector(media));
     NSString *pk = IGTText(IGTSafeValue(IGTSafeValue(media, @"user"), @"pk"));
     IGTRememberStoryLocally(media, pk);
-    if (pk) [gWatchedOwners removeObject:pk];
     NSString *mediaId = IGTText(IGTGet(media, @selector(mediaId)));
     if (mediaId) { [IGTWatchedMedia() removeObjectForKey:mediaId]; IGTSaveWatchedMedia(); }
     IGTLog(@"mark seen: reported");
@@ -141,12 +139,10 @@ static BOOL IGTHoldStorySeen(id media) {
     if (!IGTFlag(@"noStorySeen") || gBypassSeenBlock) return NO;
     id user = IGTSafeValue(media, @"user");
     NSString *username = IGTText(IGTSafeValue(user, @"username"));
-    NSString *pk = IGTText(IGTSafeValue(user, @"pk"));
     IGTPrivacyRecentAdd(@"storyRecentOwners", username, username);
     if (username && IGTPrivacyList(@"storyAlwaysSeen")[username]) return NO;
     static BOOL logged;
     if (!logged) { logged = YES; IGTLog(@"story seen held back (first this launch)"); }
-    if (pk) [gWatchedOwners ?: (gWatchedOwners = [NSMutableSet set]) addObject:pk];
     NSString *mediaId = IGTText(IGTGet(media, @selector(mediaId)));
     if (mediaId && !IGTWatchedMedia()[mediaId]) {
         IGTWatchedMedia()[mediaId] = @(NSDate.date.timeIntervalSince1970);
@@ -174,52 +170,36 @@ static NSString *IGTTrayLastMediaId(id trayItem) {
     return IGTText(IGTGet(IGTIvar(last, "_mediaItem_mediaItem"), @selector(mediaId)));
 }
 
-// Watched-but-unseen reels go to the end of the unseen part of the tray, keeping their ring, as if Instagram knew.
+// Whether this tray reel's newest story was watched with its seen held back.
+static BOOL IGTTrayReelWatched(id trayItem) {
+    NSString *newest = IGTTrayLastMediaId(trayItem);
+    return newest && IGTWatchedMedia()[newest];
+}
+
+// Watched-but-unseen reels show as seen in the tray only (grey ring), like Regram; nothing is sent to Instagram.
 %group StoryTray
+%hook IGStoryTrayViewModel
+- (BOOL)isReelSeen {
+    return %orig || (IGTFlag(@"noStorySeen") && !IGTGetBool(self, @selector(isCurrentUserReel)) && IGTTrayReelWatched(self));
+}
+%end
+
+// Own reel first, then unseen, then seen (watched ones included), like Regram's allItemsForTrayUsingCachedValue: hook.
 %hook IGMainStoryTrayDataSource
 - (id)allItemsForTrayUsingCachedValue:(BOOL)cached {
     NSArray *items = %orig;
-    if (!(gWatchedOwners.count || IGTWatchedMedia().count) || ![items isKindOfClass:NSArray.class] || !IGTFlag(@"noStorySeen")) return items;
-    NSMutableArray *rest = [NSMutableArray array], *watched = [NSMutableArray array];
-    NSUInteger found = 0, seenCount = 0;
-    for (id it in items) {
-        // IGStoryTrayViewModel: pk is the reel id, authorId the owner (Regram reads these items the same way).
-        NSString *pk = IGTText(IGTSafeValue(it, @"pk")), *author = IGTText(IGTSafeValue(it, @"authorId"));
-        NSString *newest = IGTTrayLastMediaId(it);
-        BOOL owned = it != items.firstObject // first is your own story
-            && ((newest && IGTWatchedMedia()[newest])
-                || (pk && [gWatchedOwners containsObject:pk]) || (author && [gWatchedOwners containsObject:author]));
-        BOOL seen = owned && IGTGetBool(it, @selector(isReelSeen));
-        found += owned;
-        seenCount += seen;
-        [owned && !seen ? watched : rest addObject:it];
+    if (!IGTWatchedMedia().count || ![items isKindOfClass:NSArray.class] || items.count < 2 || !IGTFlag(@"noStorySeen")) return items;
+    NSMutableArray *sorted = [NSMutableArray arrayWithObject:items.firstObject], *seen = [NSMutableArray array];
+    NSUInteger watched = 0;
+    for (NSUInteger i = 1; i < items.count; i++) {
+        watched += IGTTrayReelWatched(items[i]);
+        [IGTGetBool(items[i], @selector(isReelSeen)) ? seen : sorted addObject:items[i]];
     }
-    // Logged when the counts change, so the log shows which step misses (not in tray, or already seen).
-    static NSString *last;
-    NSString *line = [NSString stringWithFormat:@"story tray: %lu moved, %lu held-back owners, %lu found in tray (%lu already seen); items %@",
-        (unsigned long)watched.count, (unsigned long)gWatchedOwners.count, (unsigned long)found, (unsigned long)seenCount,
-        items.count > 1 ? NSStringFromClass([items[1] class]) : @"none"];
-    if (![line isEqualToString:last]) { last = line; IGTLog(@"%@", line); }
-    // Logged once if nothing matched, with the real keys on both sides.
-    static BOOL keysLogged;
-    if (!found && items.count > 1 && IGTWatchedMedia().count > 1 && !keysLogged) {
-        keysLogged = YES;
-        NSMutableArray *seen = [NSMutableArray array];
-        for (NSUInteger i = 1; i < MIN(items.count, 4); i++) {
-            id pk = IGTSafeValue(items[i], @"pk"), author = IGTSafeValue(items[i], @"authorId");
-            id sorted = IGTGet(items[i], @selector(sortedItems));
-            [seen addObject:[NSString stringWithFormat:@"pk %@ %@, authorId %@ %@, sortedItems %@ last %@ media %@", [pk class], pk,
-                                [author class], author, [sorted class], [[sorted lastObject] class], IGTTrayLastMediaId(items[i])]];
-        }
-        IGTLog(@"story tray keys: held %@ media %@; tray %@", [gWatchedOwners.allObjects componentsJoinedByString:@","],
-               [IGTWatchedMedia().allKeys componentsJoinedByString:@","],
-               [seen componentsJoinedByString:@" | "]);
-    }
-    if (!watched.count) return items;
-    NSUInteger at = rest.count;
-    for (NSUInteger i = 1; i < rest.count; i++) if (IGTGetBool(rest[i], @selector(isReelSeen))) { at = i; break; }
-    [rest insertObjects:watched atIndexes:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(at, watched.count)]];
-    return rest;
+    [sorted addObjectsFromArray:seen];
+    // Logged when the count changes.
+    static NSUInteger lastWatched = NSNotFound;
+    if (watched != lastWatched) { lastWatched = watched; IGTLog(@"story tray: %lu watched shown as seen, %lu saved", (unsigned long)watched, (unsigned long)IGTWatchedMedia().count); }
+    return sorted;
 }
 %end
 %end
@@ -383,7 +363,8 @@ static NSString *IGTCleanLink(NSString *text) {
     if (IGTCanHook(reporter, @selector(reportSeenItem:sectionController:), @"story seen"))
         %init(StorySeen, IGStoryViewerItemSeenReporter = reporter);
     Class tray = objc_getClass("_TtC25IGMainStoryTrayDataSource25IGMainStoryTrayDataSource");
-    if (IGTCanHook(tray, @selector(allItemsForTrayUsingCachedValue:), @"story tray order")) %init(StoryTray, IGMainStoryTrayDataSource = tray);
+    if (IGTCanHook(tray, @selector(allItemsForTrayUsingCachedValue:), @"story tray order")
+        && IGTCanHook(objc_getClass("IGStoryTrayViewModel"), @selector(isReelSeen), @"story tray order")) %init(StoryTray, IGMainStoryTrayDataSource = tray, IGStoryTrayViewModel = objc_getClass("IGStoryTrayViewModel"));
     Class reply = objc_getClass("_TtC31IGStoryViewerMessageSendService31IGStoryViewerMessageSendService");
     if (IGTCanHook(reply, @selector(sendMessageWithText:quickReaction:giphyModel:suggestedGiphy:storeSticker:sendAttributionEntryPoint:), @"story reply seen")
         && IGTCanHook(reply, @selector(sendVoiceMessageWithUrl:waveform:duration:aiVoiceEffectApplied:), @"story reply seen"))
