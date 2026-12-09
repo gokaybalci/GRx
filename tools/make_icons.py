@@ -50,11 +50,11 @@ def diag():
     return Image.blend(down.transpose(Image.FLIP_TOP_BOTTOM), down.transpose(Image.TRANSPOSE), 0.5)
 
 
-def glyph(w, s=1.0, dx=0.0, dy=0.0):
+def glyph(w, s=1.3, dx=0.0, dy=0.0):
     """Instagram's camera glyph (rounded square, lens, dot) as a mask; w is the stroke width as a fraction of N."""
     m = Image.new('L', (N, N))
     d = ImageDraw.Draw(m)
-    c, h, w = (0.5 + dx) * N, 0.5 + dy, round(w * N)
+    c, h, w = (0.5 + dx) * N, 0.5 + dy, round(w * s * N)
     cy = h * N
     a = 0.25 * s * N
     d.rounded_rectangle((c - a, cy - a, c + a, cy + a), 0.13 * s * N, outline=255, width=w)
@@ -96,7 +96,7 @@ def clay():
 
 def line():
     img = Image.new('RGB', (N, N), rgb('#f7f0e4'))
-    img.paste(Image.new('RGB', (N, N), rgb('#1c1a18')), mask=glyph(0.01, s=0.92, dx=-0.045, dy=0.045))
+    img.paste(Image.new('RGB', (N, N), rgb('#1c1a18')), mask=glyph(0.01, s=1.2, dx=-0.055, dy=0.055))
     img.paste(Image.new('RGB', (N, N), rgb('#c4664a')), mask=glyph(0.012))
     return img
 
@@ -110,16 +110,16 @@ def retro():
         top = [(x, 0.36 * N + i * bw + 0.06 * N * math.sin(x / N * 2 * math.pi)) for x in range(0, N + 1, 16)]
         d.polygon(top + [(x, y + bw) for x, y in reversed(top)], fill=rgb(col))
     k = rgb('#4a2e1c')
-    d.rounded_rectangle((0.2 * N, 0.24 * N, 0.8 * N, 0.76 * N), 0.07 * N, fill=rgb('#f3e7cb'), outline=k,
-                        width=round(0.02 * N))
+    d.rounded_rectangle((0.1 * N, 0.15 * N, 0.9 * N, 0.85 * N), 0.09 * N, fill=rgb('#f3e7cb'), outline=k,
+                        width=round(0.025 * N))
     for i, col in enumerate(bands):  # the old camera's rainbow stripe
-        x = 0.31 * N + i * 0.035 * N
-        d.rectangle((x, 0.25 * N, x + 0.035 * N, 0.4 * N), fill=rgb(col))
-    d.rounded_rectangle((0.62 * N, 0.31 * N, 0.71 * N, 0.37 * N), 0.012 * N, fill=k)
+        x = 0.24 * N + i * 0.045 * N
+        d.rectangle((x, 0.16 * N, x + 0.045 * N, 0.36 * N), fill=rgb(col))
+    d.rounded_rectangle((0.66 * N, 0.24 * N, 0.78 * N, 0.32 * N), 0.016 * N, fill=k)
     c = N / 2 + 0.03 * N
-    for r, col in ((0.17, '#4a2e1c'), (0.14, '#d9822b'), (0.09, '#3b2416')):
+    for r, col in ((0.23, '#4a2e1c'), (0.19, '#d9822b'), (0.12, '#3b2416')):
         d.ellipse((N / 2 - r * N, c - r * N, N / 2 + r * N, c + r * N), fill=rgb(col))
-    d.ellipse((0.53 * N, c - 0.06 * N, 0.56 * N, c - 0.03 * N), fill=(255, 245, 225))
+    d.ellipse((0.54 * N, c - 0.08 * N, 0.58 * N, c - 0.04 * N), fill=(255, 245, 225))
     return img
 
 
@@ -157,7 +157,7 @@ def neon():
         img.paste(Image.new('RGB', (N, N), (255, 240, 252)), mask=core)
 
     sweep = ramp(Image.linear_gradient('L').rotate(90).resize((N, N)), ['#2bd9ff', '#7b5cff', '#ff2bd6'])
-    tube(glyph(0.03), sweep)
+    tube(glyph(0.03, s=1.45), sweep)
     return img
 
 
@@ -187,7 +187,7 @@ def pixel():
     g = 24
     small = Image.new('RGB', (g, g))
     hues = ['#feda75', '#fa7e1e', '#d62976', '#962fbf', '#4f5bd5']
-    lo, hi = 5, 18
+    lo, hi = 3, 20
     for y in range(g):
         for x in range(g):
             c = rgb('#2c313c') if x % 2 == y % 2 else rgb('#262a33')  # checker grid
@@ -195,10 +195,10 @@ def pixel():
             if block:
                 t = ((x - lo) + (hi - y)) / (2 * (hi - lo) + 1)  # bottom-left warm to top-right cool
                 c = rgb(hues[int(t * len(hues))])
-                ring = 7 <= x <= 16 and 7 <= y <= 16 and (x in (7, 16) or y in (7, 16))
-                corner = x in (7, 16) and y in (7, 16)
-                lens = 1.6 <= math.hypot(x - 11.5, y - 11.5) <= 2.7
-                if (ring and not corner) or lens or (x, y) == (14, 9):
+                ring = 6 <= x <= 17 and 6 <= y <= 17 and (x in (6, 17) or y in (6, 17))
+                corner = x in (6, 17) and y in (6, 17)
+                lens = 2.2 <= math.hypot(x - 11.5, y - 11.5) <= 3.4
+                if (ring and not corner) or lens or (x, y) == (15, 8):
                     c = (255, 255, 255)
             small.putpixel((x, y), c)
     return small.resize((N, N), Image.NEAREST)
