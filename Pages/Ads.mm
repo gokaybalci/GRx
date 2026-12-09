@@ -48,17 +48,17 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
         ] },
         @{ @"title": @"Hide Clutter In", @"footer": @"Each row shows how many things you hid there.", @"items": @[
             IGTPlace(@"Feed", @"Hidden posts are left out of your feed as it loads.", [IGTAdRow(@"hideSponsoredFeed", @"Sponsored Posts") arrayByAddingObjectsFromArray:@[
-                @{ @"key": @"hideSuggestedUsers", @"title": @"Suggested Accounts", @"default": @NO,
+                @{ @"key": @"hideSuggestedUsers", @"title": @"Suggested Accounts", @"default": @YES,
                    @"subtitle": @"The \"Suggested for you\" carousels." },
-                @{ @"key": @"hideFacebookSuggestions", @"title": @"Facebook Suggestions", @"default": @NO,
+                @{ @"key": @"hideFacebookSuggestions", @"title": @"Facebook Suggestions", @"default": @YES,
                    @"subtitle": @"People you may know from Facebook." },
-                @{ @"key": @"hideThreadsPosts", @"title": @"Threads Posts", @"default": @NO },
-                @{ @"key": @"hideFeedYourAlgo", @"title": @"Your Algorithm Card", @"default": @NO },
+                @{ @"key": @"hideThreadsPosts", @"title": @"Threads Posts", @"default": @YES },
+                @{ @"key": @"hideFeedYourAlgo", @"title": @"Your Algorithm Card", @"default": @YES },
             ]]),
             IGTPlace(@"Reels", @"Takes effect on reels that load after the change.", [IGTAdRow(@"hideReelsAds", @"Reels Ads") arrayByAddingObjectsFromArray:@[
-                @{ @"key": @"hideReelsRepost", @"title": @"Repost Button", @"default": @NO },
-                @{ @"key": @"hideReelsVisualSearch", @"title": @"Visual Search Button", @"default": @NO },
-                @{ @"key": @"hideReelsUpsell", @"title": @"Promo Cards", @"default": @NO,
+                @{ @"key": @"hideReelsRepost", @"title": @"Repost Button", @"default": @YES },
+                @{ @"key": @"hideReelsVisualSearch", @"title": @"Visual Search Button", @"default": @YES },
+                @{ @"key": @"hideReelsUpsell", @"title": @"Promo Cards", @"default": @YES,
                    @"subtitle": @"Cards asking you to try other features." },
             ]]),
             IGTPlace(@"Stories", @"Cards between stories are skipped as soon as they show.", [IGTAdRow(@"hideStoryAds", @"Story Ads") arrayByAddingObjectsFromArray:@[
@@ -69,23 +69,23 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
                    @"subtitle": @"Suggested stories added to your story tray." },
             ]]),
             IGTPlace(@"Explore", @"Takes effect next time Explore loads.", [IGTAdRow(@"hideExploreAds", @"Explore Ads") arrayByAddingObjectsFromArray:@[
-                @{ @"key": @"hideExploreMegaphone", @"title": @"Promo Banner", @"default": @NO },
+                @{ @"key": @"hideExploreMegaphone", @"title": @"Promo Banner", @"default": @YES },
             ]]),
             IGTPlace(@"Profiles", @"", @[
                 @{ @"key": @"hideThreadsButton", @"title": @"Threads Button", @"default": @YES },
             ]),
             IGTPlace(@"Chats", @"", @[
                 @{ @"key": @"hideChatCallButtons", @"title": @"Call Buttons", @"default": @YES },
-                @{ @"key": @"hideBlendButton", @"title": @"Blend Button", @"default": @NO },
+                @{ @"key": @"hideBlendButton", @"title": @"Blend Button", @"default": @YES },
                 @{ @"key": @"hideInboxIntros", @"title": @"Feature Intros", @"default": @YES,
                    @"subtitle": @"The \"Introducing the Instagram map\" and \"Introducing instants\" sheets in your chats list, and the group chat tip when sharing." },
-                @{ @"key": @"hideInstantsStack", @"title": @"Instants Corner Stack", @"default": @NO,
+                @{ @"key": @"hideInstantsStack", @"title": @"Instants Corner Stack", @"default": @YES,
                    @"subtitle": @"The floating Instants photos at the side of your chats list. Takes effect when the chats list reopens." },
             ]),
             IGTPlace(@"Meta AI", @"", @[
-                @{ @"key": @"hideMetaAI", @"title": @"On Posts", @"default": @NO },
-                @{ @"key": @"hideMetaAISearch", @"title": @"In the Search Bar", @"default": @NO },
-                @{ @"key": @"hideMetaAIStories", @"title": @"Cards Between Stories", @"default": @NO },
+                @{ @"key": @"hideMetaAI", @"title": @"On Posts", @"default": @YES },
+                @{ @"key": @"hideMetaAISearch", @"title": @"In the Search Bar", @"default": @YES },
+                @{ @"key": @"hideMetaAIStories", @"title": @"Cards Between Stories", @"default": @YES },
             ]),
             IGTPlace(@"More", @"", @[
                 @{ @"key": @"hideThreadsNotifications", @"title": @"Threads Notifications", @"default": @YES,
