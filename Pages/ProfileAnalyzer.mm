@@ -375,7 +375,9 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
                 if (!now || ![updated[pk] isKindOfClass:NSArray.class]) continue;
                 for (NSString *what in updated[pk]) {
                     if (![what isKindOfClass:NSString.class]) continue;
-                    NSString *seen = [NSString stringWithFormat:@"%@ %@ %@", pk, what, when]; // mutuals show up in both lists
+                    // Mutuals show up in both lists' scans, minutes apart: one row per change per day.
+                    NSString *day = [change[@"date"] isKindOfClass:NSString.class] && [change[@"date"] length] >= 10 ? [change[@"date"] substringToIndex:10] : when;
+                    NSString *seen = [NSString stringWithFormat:@"%@ %@ %@", pk, what, day];
                     if ([seenRenames containsObject:seen]) continue;
                     [seenRenames addObject:seen];
                     [updates addObject:@[now, [NSString stringWithFormat:@"%@ · %@", what, when], pics[pk] ?: @""]];

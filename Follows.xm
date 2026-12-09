@@ -63,6 +63,11 @@ static BOOL IGTValidFollowData(NSDictionary *data) {
             || ![entry[@"snapshot"] isKindOfClass:NSDictionary.class]) return NO;
         for (NSString *k in @[@"pics", @"private", @"names", @"verified"]) if (entry[k] && ![entry[k] isKindOfClass:NSDictionary.class]) return NO;
         if (entry[@"changes"] && ![entry[@"changes"] isKindOfClass:NSArray.class]) return NO;
+        for (id change in entry[@"changes"]) { // the dashboard walks these
+            if (![change isKindOfClass:NSDictionary.class]) return NO;
+            for (NSString *k in @[@"lost", @"gained", @"renamed", @"updated"])
+                if (change[k] && ![change[k] isKindOfClass:NSDictionary.class]) return NO;
+        }
         if ([entry[@"snapshot"] count] > 2 * kIGTFollowLimit) return NO;
     }
     return YES;
