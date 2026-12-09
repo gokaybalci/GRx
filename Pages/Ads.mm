@@ -65,6 +65,8 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
                 @{ @"key": @"hideStoryNetego", @"title": @"Suggested Cards Between Stories", @"default": @YES },
                 @{ @"key": @"hideStorySuggestedUsers", @"title": @"Suggested Accounts", @"default": @YES },
                 @{ @"key": @"hideStoryTrending", @"title": @"Trending Prompts", @"default": @YES },
+                @{ @"key": @"hideStoryMusic", @"title": @"Music Suggestions", @"default": @YES,
+                   @"subtitle": @"The “Share what's on repeat to your story” card." },
                 @{ @"key": @"hideStoryInjected", @"title": @"Stories From People You Don't Follow", @"default": @YES,
                    @"subtitle": @"Suggested stories added to your story tray." },
             ]]),

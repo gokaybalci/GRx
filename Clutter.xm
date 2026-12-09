@@ -13,6 +13,7 @@
 @interface IGSearchBarWithFilterButtonController : NSObject @end
 @interface IGScopedDefaults : NSObject @end
 @interface IGQuickSnapClippingHostView : UIView @end
+@interface IGStoryMusicMidcardViewController : NSObject @end
 
 static BOOL IGTClassHas(id o, NSString *part) {
     return o && [NSStringFromClass([o class]) rangeOfString:part].location != NSNotFound;
@@ -26,12 +27,25 @@ static BOOL IGTClassHas(id o, NSString *part) {
 - (void)updateFocusedModelItem:(id)item {
     %orig;
     id media = [item respondsToSelector:@selector(media)] ? [item media] : nil;
-    if (!IGTClassHas(item, @"Netego") && !IGTClassHas(media, @"Netego")) return;
+    BOOL music = IGTClassHas(item, @"MusicMidcard") || IGTClassHas(media, @"MusicMidcard"); // a backup for StoryMusic below
+    if (!music && !IGTClassHas(item, @"Netego") && !IGTClassHas(media, @"Netego")) return;
     BOOL metaAI = IGTClassHas(item, @"MetaAI") || IGTClassHas(media, @"MetaAI");
-    if (!IGTFlag(metaAI ? @"hideMetaAIStories" : @"hideStoryNetego")) return;
+    if (!IGTFlag(music ? @"hideStoryMusic" : metaAI ? @"hideMetaAIStories" : @"hideStoryNetego")) return;
     IGTLog(@"skipping story card %@", [item class]);
     __weak id weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{ [(id<IGTMediaLike>)weakSelf advancePastLastItemWithNavigationAction:0]; });
+}
+%end
+%end
+
+// "Share what's on repeat to your story": the music card is spliced into the story list here (Regram hooks the same
+// method). Only a result that is exactly one longer is taken as the card, so anything else Instagram does here stays.
+%group StoryMusic
+%hook IGStoryMusicMidcardViewController
+- (id)storyViewerModelsWithIndex:(NSInteger)index allViewModels:(id)all musicMidcardModel:(id)model {
+    id r = %orig;
+    if (!IGTFlag(@"hideStoryMusic") || ![r isKindOfClass:NSArray.class] || ![all isKindOfClass:NSArray.class]) return r;
+    return [r count] == [all count] + 1 ? all : r;
 }
 %end
 %end
@@ -162,6 +176,9 @@ static NSSet *IGTInboxIntroKeys(void) {
     Class viewer = objc_getClass("IGStoryViewerViewController");
     if (IGTCanHook(viewer, @selector(updateFocusedModelItem:), @"story cards")
         && IGTCanHook(viewer, @selector(advancePastLastItemWithNavigationAction:), @"story cards")) %init(StoryCards);
+    Class music = objc_getClass("_TtC34IGStoryMusicMidcardViewControllers33IGStoryMusicMidcardViewController");
+    if (IGTCanHook(music, @selector(storyViewerModelsWithIndex:allViewModels:musicMidcardModel:), @"story music card"))
+        %init(StoryMusic, IGStoryMusicMidcardViewController = music);
     Class data = objc_getClass("IGStoryDataController");
     if (IGTCanHook(data, @selector(fetchSUMidcardIfNeeded), @"story suggested accounts")
         && IGTCanHook(data, @selector(refetchTrendingMidcardIfNeeded), @"story trending prompts")
