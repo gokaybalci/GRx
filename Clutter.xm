@@ -136,10 +136,11 @@ static NSSet *IGTInboxIntroKeys(void) {
     if ([IGTInboxIntroKeys() containsObject:key] && IGTFlag(@"hideInboxIntros")) return YES;
     return %orig;
 }
-// Share sheet "press and hold on a group chat" tip: IGDirectRecipientListViewController shows it while this impression count is low
-// (no reference tweak hides it; key verified in 458's FBSharedFramework).
+// Share sheet notes shown while their impression count is low (no reference tweak hides them; keys verified in 458's
+// FBSharedFramework): the "press and hold on a group chat" tip, and "Links you share are unique to you…" (shown while < 3).
 - (NSInteger)integerForKey:(NSString *)key {
-    if ([key isEqualToString:@"kIGDirectSharesheetRevealGroupMembersNuxKey"] && IGTFlag(@"hideInboxIntros")) return MAX(%orig, 1000); // past any limit, far from overflow if Swift adds to it
+    if (([key isEqualToString:@"kIGDirectSharesheetRevealGroupMembersNuxKey"] || [key isEqualToString:@"direct-share-sheet-link-disclosure-seen-count"])
+        && IGTFlag(@"hideInboxIntros")) return MAX(%orig, 1000); // past any limit, far from overflow if Swift adds to it
     return %orig;
 }
 %end

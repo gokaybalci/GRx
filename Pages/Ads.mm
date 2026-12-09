@@ -78,7 +78,7 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
                 @{ @"key": @"hideChatCallButtons", @"title": @"Call Buttons", @"default": @YES },
                 @{ @"key": @"hideBlendButton", @"title": @"Blend Button", @"default": @YES },
                 @{ @"key": @"hideInboxIntros", @"title": @"Feature Intros", @"default": @YES,
-                   @"subtitle": @"The \"Introducing the Instagram map\" and \"Introducing instants\" sheets in your chats list, and the group chat tip when sharing." },
+                   @"subtitle": @"The \"Introducing the Instagram map\" and \"Introducing instants\" sheets in your chats list, and the group chat tip and link note when sharing." },
                 @{ @"key": @"hideInstantsStack", @"title": @"Instants Corner Stack", @"default": @YES,
                    @"subtitle": @"The floating Instants photos at the side of your chats list. Takes effect when the chats list reopens." },
             ]),
