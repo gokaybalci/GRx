@@ -91,11 +91,11 @@ static void IGTAPI(NSString *method, NSString *path, id body, void (^done)(NSDic
     }] resume];
 }
 
-// Settings that sync: what the export holds, minus this page's own switch and anything JSON can't carry.
+// Settings that sync: what the export holds, minus anything JSON can't carry.
 static NSDictionary *IGTAccountPayload(void) {
     NSMutableDictionary *settings = [NSMutableDictionary dictionary];
     [IGTSettingsSnapshot() enumerateKeysAndObjectsUsingBlock:^(NSString *k, id v, BOOL *stop) {
-        if (![k isEqualToString:@"accountAutoSync"] && ([v isKindOfClass:NSString.class] || [v isKindOfClass:NSNumber.class])) settings[k] = v;
+        if ([v isKindOfClass:NSString.class] || [v isKindOfClass:NSNumber.class]) settings[k] = v;
     }];
     return @{ @"settings": settings, @"grx": @GRX_VERSION };
 }
@@ -153,8 +153,7 @@ static void IGTRestore(BOOL automatic) {
         NSDictionary *payload = reply[@"settings"];
         if (![payload isKindOfClass:NSDictionary.class]) { if (!automatic) IGTToast(@"No settings saved in this account yet"); return; }
         if (updated) IGTSetApplied(gLastSaved = updated);
-        NSMutableDictionary *settings = [payload[@"settings"] isKindOfClass:NSDictionary.class] ? [payload[@"settings"] mutableCopy] : nil;
-        [settings removeObjectForKey:@"accountAutoSync"];
+        NSDictionary *settings = [payload[@"settings"] isKindOfClass:NSDictionary.class] ? payload[@"settings"] : nil;
         gRestoring = YES;
         int restored = IGTApplySettings(settings);
         gRestoring = NO;
@@ -173,13 +172,13 @@ static void IGTRestore(BOOL automatic) {
     });
 }
 
-// Auto-save: one upload 3 s after the last change.
+// Auto-save: one upload 3 s after the last change. Turning auto-save off uploads once too, so the account keeps it off.
 __attribute__((constructor)) static void IGTAccountInit(void) {
     if (IGTIsExtension()) return;
     static NSUInteger generation;
     [NSNotificationCenter.defaultCenter addObserverForName:IGTSettingsChangedNotification object:nil queue:NSOperationQueue.mainQueue
                                                 usingBlock:^(NSNotification *n) {
-        if (gRestoring || !IGTFlag(@"accountAutoSync") || !IGTSession()) return;
+        if (gRestoring || !IGTSession() || (!IGTFlag(@"accountAutoSync") && ![n.object isEqual:@"accountAutoSync"])) return;
         NSUInteger mine = ++generation;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
             if (mine == generation) IGTUpload(YES, nil);
