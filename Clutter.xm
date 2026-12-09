@@ -136,6 +136,12 @@ static NSSet *IGTInboxIntroKeys(void) {
     if ([IGTInboxIntroKeys() containsObject:key] && IGTFlag(@"hideInboxIntros")) return YES;
     return %orig;
 }
+// Share sheet "press and hold on a group chat" tip: IGDirectRecipientListViewController shows it while this impression count is low
+// (no reference tweak hides it; key verified in 458's FBSharedFramework).
+- (NSInteger)integerForKey:(NSString *)key {
+    if ([key isEqualToString:@"kIGDirectSharesheetRevealGroupMembersNuxKey"] && IGTFlag(@"hideInboxIntros")) return MAX(%orig, 1000); // past any limit, far from overflow if Swift adds to it
+    return %orig;
+}
 %end
 %end
 
@@ -175,7 +181,8 @@ static NSSet *IGTInboxIntroKeys(void) {
     if (IGTCanHook(objc_getClass("IGSearchBarSectionController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search")
         && IGTCanHook(objc_getClass("IGSearchBarWithFilterButtonController"), @selector(shouldShowMetaAiForLeftIcon), @"Meta AI search"))
         %init(MetaAISearch);
-    if (IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(boolForKey:), @"inbox intro sheets")) %init(InboxIntros);
+    if (IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(boolForKey:), @"inbox intro sheets")
+        && IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(integerForKey:), @"share sheet tip")) %init(InboxIntros);
     Class stack = objc_getClass("_TtC40IGQuickSnapCornerStackCardHostController27IGQuickSnapClippingHostView");
     if (IGTCanHook(stack, @selector(layoutSubviews), @"Instants corner stack")
         && IGTCanHook(stack, @selector(pointInside:withEvent:), @"Instants corner stack"))
