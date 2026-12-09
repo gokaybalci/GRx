@@ -75,8 +75,24 @@ static __weak id gPendingReportItem, gPendingReportSection;
 static BOOL gBypassSeenBlock;
 // Owners (pk) whose story was held back this launch; the tray moves them back, ring kept.
 static NSMutableSet<NSString *> *gWatchedOwners;
-// Media ids of held-back stories: Regram matches tray reels by their newest story (sortedItems → _mediaItem → mediaId).
-static NSMutableSet<NSString *> *gWatchedMedia;
+// Media ids of held-back stories → when watched. Regram matches tray reels by their newest story (sortedItems →
+// _mediaItem_mediaItem → mediaId) in a saved store, so the order survives relaunches; stories expire after 24 h.
+static NSMutableDictionary<NSString *, NSNumber *> *gWatchedMedia;
+
+static NSMutableDictionary *IGTWatchedMedia(void) {
+    if (!gWatchedMedia) {
+        NSDictionary *saved = [NSUserDefaults.standardUserDefaults objectForKey:@"grx.watchedStoryMedia"];
+        gWatchedMedia = [NSMutableDictionary dictionary];
+        double cutoff = NSDate.date.timeIntervalSince1970 - 24 * 3600;
+        if ([saved isKindOfClass:NSDictionary.class])
+            for (NSString *mediaId in saved)
+                if ([saved[mediaId] isKindOfClass:NSNumber.class] && [saved[mediaId] doubleValue] > cutoff) gWatchedMedia[mediaId] = saved[mediaId];
+    }
+    return gWatchedMedia;
+}
+static void IGTSaveWatchedMedia(void) {
+    [NSUserDefaults.standardUserDefaults setObject:IGTWatchedMedia() forKey:@"grx.watchedStoryMedia"];
+}
 
 static void IGTRememberStoryLocally(id media, NSString *reelPK);
 
@@ -98,7 +114,7 @@ void IGTMarkCurrentStorySeen(BOOL quiet) {
     IGTRememberStoryLocally(media, pk);
     if (pk) [gWatchedOwners removeObject:pk];
     NSString *mediaId = IGTText(IGTGet(media, @selector(mediaId)));
-    if (mediaId) [gWatchedMedia removeObject:mediaId];
+    if (mediaId) { [IGTWatchedMedia() removeObjectForKey:mediaId]; IGTSaveWatchedMedia(); }
     IGTLog(@"mark seen: reported");
     if (!quiet) IGTToast(@"Marked seen");
 }
@@ -132,7 +148,10 @@ static BOOL IGTHoldStorySeen(id media) {
     if (!logged) { logged = YES; IGTLog(@"story seen held back (first this launch)"); }
     if (pk) [gWatchedOwners ?: (gWatchedOwners = [NSMutableSet set]) addObject:pk];
     NSString *mediaId = IGTText(IGTGet(media, @selector(mediaId)));
-    if (mediaId) [gWatchedMedia ?: (gWatchedMedia = [NSMutableSet set]) addObject:mediaId];
+    if (mediaId && !IGTWatchedMedia()[mediaId]) {
+        IGTWatchedMedia()[mediaId] = @(NSDate.date.timeIntervalSince1970);
+        IGTSaveWatchedMedia();
+    }
     return YES;
 }
 
@@ -160,7 +179,7 @@ static NSString *IGTTrayLastMediaId(id trayItem) {
 %hook IGMainStoryTrayDataSource
 - (id)allItemsForTrayUsingCachedValue:(BOOL)cached {
     NSArray *items = %orig;
-    if (!(gWatchedOwners.count || gWatchedMedia.count) || ![items isKindOfClass:NSArray.class] || !IGTFlag(@"noStorySeen")) return items;
+    if (!(gWatchedOwners.count || IGTWatchedMedia().count) || ![items isKindOfClass:NSArray.class] || !IGTFlag(@"noStorySeen")) return items;
     NSMutableArray *rest = [NSMutableArray array], *watched = [NSMutableArray array];
     NSUInteger found = 0, seenCount = 0;
     for (id it in items) {
@@ -168,7 +187,7 @@ static NSString *IGTTrayLastMediaId(id trayItem) {
         NSString *pk = IGTText(IGTSafeValue(it, @"pk")), *author = IGTText(IGTSafeValue(it, @"authorId"));
         NSString *newest = IGTTrayLastMediaId(it);
         BOOL owned = it != items.firstObject // first is your own story
-            && ((newest && [gWatchedMedia containsObject:newest])
+            && ((newest && IGTWatchedMedia()[newest])
                 || (pk && [gWatchedOwners containsObject:pk]) || (author && [gWatchedOwners containsObject:author]));
         BOOL seen = owned && IGTGetBool(it, @selector(isReelSeen));
         found += owned;
@@ -183,7 +202,7 @@ static NSString *IGTTrayLastMediaId(id trayItem) {
     if (![line isEqualToString:last]) { last = line; IGTLog(@"%@", line); }
     // Logged once if nothing matched, with the real keys on both sides.
     static BOOL keysLogged;
-    if (!found && items.count > 1 && gWatchedMedia.count > 1 && !keysLogged) {
+    if (!found && items.count > 1 && IGTWatchedMedia().count > 1 && !keysLogged) {
         keysLogged = YES;
         NSMutableArray *seen = [NSMutableArray array];
         for (NSUInteger i = 1; i < MIN(items.count, 4); i++) {
@@ -193,7 +212,7 @@ static NSString *IGTTrayLastMediaId(id trayItem) {
                                 [author class], author, [sorted class], [[sorted lastObject] class], IGTTrayLastMediaId(items[i])]];
         }
         IGTLog(@"story tray keys: held %@ media %@; tray %@", [gWatchedOwners.allObjects componentsJoinedByString:@","],
-               [gWatchedMedia.allObjects componentsJoinedByString:@","],
+               [IGTWatchedMedia().allKeys componentsJoinedByString:@","],
                [seen componentsJoinedByString:@" | "]);
     }
     if (!watched.count) return items;
