@@ -14,6 +14,7 @@ static NSArray<NSArray<NSString *> *> *IGTChatThemePresets(void) {
         @[@"waves", @"Ocean Waves", @"#0E3A4F", @"#4FD1C5", @"waves"],
         @[@"leaves", @"Garden", @"#14261C", @"#7BD389", @"leaves"],
         @[@"doodles", @"Doodles", @"#FAF7F0", @"#8A6D3B", @"doodles"],
+        @[@"terminal", @"Terminal", @"#020B04", @"#2BFF70"],
         @[@"black", @"Black", @"#000000", @"#5B3BF5"],
         @[@"midnight", @"Midnight", @"#0B1020", @"#7C9CFF"],
         @[@"ocean", @"Ocean", @"#0E3A4F", @"#4FD1C5"],
@@ -107,11 +108,15 @@ static NSArray<NSDictionary *> *IGTBuiltInThemes(void) {
            @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"dark", @"appIcon": @"Ocean", @"appFont": @"Futura", @"chatTheme": @"waves" },
            @"preview": @[@"#0E3A4F", @"#12475F", @"#1A5A75", @"#4FD1C5"] },
         @{ @"id": @"garden", @"name": @"Garden", @"builtIn": @YES,
-           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"dark", @"appIcon": @"Garden", @"appFont": @"Georgia", @"chatTheme": @"leaves" },
+           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"dark", @"appIcon": @"Garden", @"appFont": @"Palatino", @"chatTheme": @"leaves" },
            @"preview": @[@"#14261C", @"#1B3326", @"#244232", @"#7BD389"] },
         @{ @"id": @"doodles", @"name": @"Doodles", @"builtIn": @YES,
            @"values": @{ @"appearance": @"light", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"light", @"appIcon": @"Doodle", @"appFont": @"Chalkboard SE", @"chatTheme": @"doodles" },
            @"preview": @[@"#FAF7F0", @"#F0EADC", @"#FFFFFF", @"#8A6D3B"] },
+        // A green phosphor screen: monospaced font, black-green surfaces, bright green accent.
+        @{ @"id": @"terminal", @"name": @"Terminal", @"builtIn": @YES,
+           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"dark", @"appIcon": @"Terminal", @"appFont": @"Courier New", @"chatTheme": @"terminal" },
+           @"preview": @[@"#020B04", @"#06180B", @"#0C2A14", @"#2BFF70"] },
     ];
 }
 
@@ -351,14 +356,14 @@ static UIView *IGTThemeCard(NSDictionary *theme, BOOL selected, UINavigationCont
     UIView *ring = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kCardW + 2 * kRing, kCardH + 2 * kRing)];
     ring.layer.cornerRadius = 24 + kRing;
     ring.layer.borderWidth = selected ? 3 : 0;
-    ring.layer.borderColor = UIColor.whiteColor.CGColor;
+    ring.layer.borderColor = IGTPalette(IGTPaletteText).CGColor;
     [wrap addSubview:ring];
 
     UIView *card = [[UIView alloc] initWithFrame:CGRectMake(kRing, kRing, kCardW, kCardH)];
     card.backgroundColor = c[0];
     card.layer.cornerRadius = 24;
     card.layer.borderWidth = selected ? 0 : 1;
-    card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    card.layer.borderColor = [IGTPalette(IGTPaletteText) colorWithAlphaComponent:0.12].CGColor;
     card.clipsToBounds = YES;
     [wrap addSubview:card];
 
@@ -386,8 +391,8 @@ static UIView *IGTThemeCard(NSDictionary *theme, BOOL selected, UINavigationCont
     if (selected) {
         UIImageView *check = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"checkmark.circle.fill"
             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:24 weight:UIImageSymbolWeightBold]]];
-        check.tintColor = UIColor.whiteColor;
-        check.backgroundColor = UIColor.blackColor; // fills the check mark itself
+        check.tintColor = IGTPalette(IGTPaletteBackground);
+        check.backgroundColor = IGTPalette(IGTPaletteText); // fills the check mark itself
         check.layer.cornerRadius = 13;
         check.frame = CGRectMake(panel.bounds.size.width - 32, panel.bounds.size.height - 32, 26, 26);
         check.contentMode = UIViewContentModeCenter;
@@ -397,14 +402,14 @@ static UIView *IGTThemeCard(NSDictionary *theme, BOOL selected, UINavigationCont
     UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(0, kCardH + 2 * kRing + 6, wrap.bounds.size.width, 22)];
     name.text = theme[@"name"];
     name.textAlignment = NSTextAlignmentCenter;
-    name.textColor = UIColor.whiteColor;
+    name.textColor = IGTPalette(IGTPaletteText);
     name.font = [UIFont systemFontOfSize:17 weight:selected ? UIFontWeightSemibold : UIFontWeightRegular];
     [wrap addSubview:name];
     if ([theme[@"builtIn"] boolValue]) {
         UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(0, CGRectGetMaxY(name.frame), wrap.bounds.size.width, 20)];
         sub.text = @"Built-in";
         sub.textAlignment = NSTextAlignmentCenter;
-        sub.textColor = [UIColor colorWithWhite:1 alpha:0.5];
+        sub.textColor = IGTPalette(IGTPaletteDim);
         sub.font = [UIFont systemFontOfSize:14];
         [wrap addSubview:sub];
     }
@@ -431,18 +436,18 @@ static UIView *IGTThemeCard(NSDictionary *theme, BOOL selected, UINavigationCont
 static UIView *IGTAddThemeCard(UINavigationController *nav) {
     UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kCardW + 2 * kRing, kCardH + 2 * kRing + 52)];
     UIView *card = [[UIView alloc] initWithFrame:CGRectMake(kRing, kRing, kCardW, kCardH)];
-    card.backgroundColor = [UIColor colorWithRed:0x22 / 255.0 green:0x26 / 255.0 blue:0x2C / 255.0 alpha:1];
+    card.backgroundColor = IGTPalette(IGTPaletteCard);
     card.layer.cornerRadius = 24;
     [wrap addSubview:card];
     UIImageView *plus = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"plus"
         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:34 weight:UIImageSymbolWeightLight]]];
-    plus.tintColor = [UIColor colorWithWhite:1 alpha:0.6];
+    plus.tintColor = IGTPalette(IGTPaletteDim);
     plus.center = CGPointMake(kCardW / 2, kCardH / 2);
     [card addSubview:plus];
     UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(0, kCardH + 2 * kRing + 6, wrap.bounds.size.width, 22)];
     name.text = @"Add Theme";
     name.textAlignment = NSTextAlignmentCenter;
-    name.textColor = [UIColor colorWithWhite:1 alpha:0.6];
+    name.textColor = IGTPalette(IGTPaletteDim);
     name.font = [UIFont systemFontOfSize:17];
     [wrap addSubview:name];
     wrap.isAccessibilityElement = YES;

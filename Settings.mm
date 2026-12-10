@@ -134,9 +134,56 @@ void IGTExportSettings(UIViewController *from) {
 UIColor *IGTRGB(uint32_t hex) {
     return [UIColor colorWithRed:((hex >> 16) & 0xFF) / 255.0 green:((hex >> 8) & 0xFF) / 255.0 blue:(hex & 0xFF) / 255.0 alpha:1];
 }
-#define kIGTBackground IGTRGB(0x0E1115)
-#define kIGTCard IGTRGB(0x1C1F24)
-#define kIGTDim IGTRGB(0x8D9299)
+UIColor *IGTMixColors(UIColor *a, UIColor *b, CGFloat t) {
+    CGFloat ar, ag, ab, aa, br, bg, bb, ba;
+    [a getRed:&ar green:&ag blue:&ab alpha:&aa];
+    [b getRed:&br green:&bg blue:&bb alpha:&ba];
+    return [UIColor colorWithRed:ar + (br - ar) * t green:ag + (bg - ag) * t blue:ab + (bb - ab) * t alpha:1];
+}
+
+// The theme's colors while Theme Colors Everywhere is on, else GRx's own dark look.
+static UIColor *IGTThemeBackground(void) { return IGTFlag(@"themeColors") ? IGTChatThemeColors()[@"background"] : nil; }
+
+BOOL IGTSettingsIsLight(void) {
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    UIColor *bg = IGTThemeBackground();
+    return bg && [bg getRed:&r green:&g blue:&b alpha:&a] && 0.299 * r + 0.587 * g + 0.114 * b >= 0.5;
+}
+
+UIColor *IGTPalette(IGTPaletteKind kind) {
+    UIColor *bg = IGTThemeBackground(), *accent = bg ? IGTChatThemeColors()[@"accent"] : nil;
+    if (!bg) {
+        switch (kind) {
+            case IGTPaletteBackground: return IGTRGB(0x0E1115);
+            case IGTPaletteCard: return IGTRGB(0x1C1F24);
+            case IGTPaletteDim: return IGTRGB(0x8D9299);
+            case IGTPaletteText: return UIColor.whiteColor;
+            case IGTPaletteTile: return IGTRGB(0x343940);
+            case IGTPaletteLine: return IGTRGB(0x2E3238);
+            case IGTPaletteOn: return UIColor.whiteColor;
+            case IGTPaletteThumb: return IGTRGB(0x0B0B0C);
+            case IGTPaletteOffTrack: return IGTRGB(0x4A4E55);
+        }
+    }
+    BOOL light = IGTSettingsIsLight();
+    UIColor *text = light ? IGTRGB(0x1A1A1C) : UIColor.whiteColor;
+    switch (kind) {
+        case IGTPaletteBackground: return bg;
+        case IGTPaletteCard: return light ? IGTMixColors(bg, UIColor.whiteColor, 0.6) : IGTMixColors(bg, text, 0.07);
+        case IGTPaletteDim: return IGTMixColors(bg, text, 0.55);
+        case IGTPaletteText: return text;
+        case IGTPaletteTile: return IGTMixColors(bg, text, light ? 0.1 : 0.14);
+        case IGTPaletteLine: return IGTMixColors(bg, text, 0.12);
+        case IGTPaletteOn: return accent ?: text;
+        case IGTPaletteThumb: return UIColor.whiteColor;
+        case IGTPaletteOffTrack: return IGTMixColors(bg, text, 0.25);
+    }
+    return text;
+}
+#define kIGTBackground IGTPalette(IGTPaletteBackground)
+#define kIGTCard IGTPalette(IGTPaletteCard)
+#define kIGTDim IGTPalette(IGTPaletteDim)
+#define kIGTText IGTPalette(IGTPaletteText)
 
 // Inset-grouped cell with Regram-style round cards: the table picks which corners, we pick the radius.
 @interface IGTCell : UITableViewCell
@@ -193,11 +240,11 @@ static UIBarButtonItem *IGTCircleButton(NSString *symbol, id target, SEL action)
     UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
     [b setImage:[UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17
         weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
-    b.tintColor = UIColor.whiteColor;
+    b.tintColor = kIGTText;
     b.backgroundColor = kIGTCard;
     b.layer.cornerRadius = 20;
     b.layer.borderWidth = 1;
-    b.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    b.layer.borderColor = [kIGTText colorWithAlphaComponent:0.12].CGColor;
     [b addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
     [b.widthAnchor constraintEqualToConstant:40].active = YES;
     [b.heightAnchor constraintEqualToConstant:40].active = YES;
@@ -218,7 +265,7 @@ static UIImage *IGTIconTile(NSString *name, UIColor *tint) {
     glyph = [glyph imageWithTintColor:tint renderingMode:UIImageRenderingModeAlwaysOriginal];
     CGSize size = CGSizeMake(32, 32);
     tile = [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [IGTRGB(0x343940) setFill];
+        [IGTPalette(IGTPaletteTile) setFill];
         [[UIBezierPath bezierPathWithRoundedRect:(CGRect){CGPointZero, size} cornerRadius:8] fill];
         CGSize g = glyph.size;
         [glyph drawInRect:CGRectMake((size.width - g.width) / 2, (size.height - g.height) / 2, g.width, g.height)];
@@ -276,7 +323,7 @@ static char kHeaderTapKey;
     UITableView *tv = [[UITableView alloc] initWithFrame:self.view.bounds style:UITableViewStyleInsetGrouped];
     tv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     tv.backgroundColor = kIGTBackground;
-    tv.separatorColor = IGTRGB(0x2E3238);
+    tv.separatorColor = IGTPalette(IGTPaletteLine);
     tv.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(0, 20, 0, 20);
     tv.sectionHeaderTopPadding = 0;
     tv.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
@@ -305,11 +352,11 @@ static char kHeaderTapKey;
 - (void)addLogo {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 150)];
     UIImageView *pill = [[UIImageView alloc] initWithImage:IGTPillImage()];
-    pill.tintColor = UIColor.whiteColor;
+    pill.tintColor = kIGTText;
     pill.frame = CGRectMake(0, 14, 64, 64);
     UILabel *name = [UILabel new];
     name.text = @"GRx";
-    name.textColor = UIColor.whiteColor;
+    name.textColor = kIGTText;
     name.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
     [name sizeToFit];
     UILabel *credit = [UILabel new];
@@ -352,15 +399,15 @@ static char kHeaderTapKey;
 }
 
 - (void)addSearchBar {
-    UIVisualEffectView *bar = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+    UIVisualEffectView *bar = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:IGTSettingsIsLight() ? UIBlurEffectStyleSystemThinMaterialLight : UIBlurEffectStyleSystemThinMaterialDark]];
     bar.translatesAutoresizingMaskIntoConstraints = NO;
     bar.layer.cornerRadius = 26;
     bar.layer.borderWidth = 1;
-    bar.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    bar.layer.borderColor = [kIGTText colorWithAlphaComponent:0.12].CGColor;
     bar.clipsToBounds = YES;
     UITextField *field = [UITextField new];
     field.translatesAutoresizingMaskIntoConstraints = NO;
-    field.textColor = UIColor.whiteColor;
+    field.textColor = kIGTText;
     field.font = [UIFont systemFontOfSize:19];
     field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search Settings"
         attributes:@{ NSForegroundColorAttributeName: kIGTDim }];
@@ -370,7 +417,7 @@ static char kHeaderTapKey;
     field.delegate = self;
     UIImageView *glass = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"magnifyingglass"
         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightMedium]]];
-    glass.tintColor = UIColor.whiteColor;
+    glass.tintColor = kIGTText;
     glass.contentMode = UIViewContentModeLeft;
     glass.frame = CGRectMake(0, 0, 36, 24);
     field.leftView = glass;
@@ -478,11 +525,11 @@ static char kHeaderTapKey;
     BOOL info = item[@"info"] != nil;
     IGTCell *cell = [[IGTCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.backgroundColor = kIGTCard;
-    cell.tintColor = UIColor.whiteColor;
+    cell.tintColor = kIGTText;
 
     UIListContentConfiguration *c = UIListContentConfiguration.subtitleCellConfiguration;
     c.attributedText = IGTRowTitle(info ? @"How It Works" : item[@"title"], item[@"badge"],
-                                   info ? kIGTDim : UIColor.whiteColor, item[@"font"] ?: [UIFont systemFontOfSize:17]);
+                                   info ? kIGTDim : kIGTText, item[@"font"] ?: [UIFont systemFontOfSize:17]);
     c.secondaryText = item[@"subtitle"];
     c.secondaryTextProperties.font = [UIFont systemFontOfSize:13];
     c.secondaryTextProperties.color = kIGTDim;
@@ -490,7 +537,7 @@ static char kHeaderTapKey;
     c.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(13, 18, 13, 8);
     NSString *icon = info ? @"info.circle" : item[@"icon"];
     if (icon) {
-        c.image = IGTIconTile(icon, info ? kIGTDim : UIColor.whiteColor);
+        c.image = IGTIconTile(icon, info ? kIGTDim : kIGTText);
         c.imageProperties.reservedLayoutSize = CGSizeMake(32, 32);
         c.imageToTextPadding = 16;
     } else if (item[@"image"]) {
@@ -513,7 +560,7 @@ static char kHeaderTapKey;
         slider.minimumValue = [item[@"slider"][0] floatValue];
         slider.maximumValue = [item[@"slider"][1] floatValue];
         slider.value = IGTNumber(key);
-        slider.minimumTrackTintColor = UIColor.whiteColor;
+        slider.minimumTrackTintColor = IGTPalette(IGTPaletteOn);
         __weak UISlider *weakSlider = slider;
         [slider addAction:[UIAction actionWithHandler:^(UIAction *a) { IGTSet(key, @(weakSlider.value)); }]
             forControlEvents:UIControlEventValueChanged];
@@ -533,9 +580,9 @@ static char kHeaderTapKey;
     } else if (key) {
         UISwitch *sw = [UISwitch new];
         sw.on = IGTFlag(key);
-        sw.onTintColor = UIColor.whiteColor;
-        sw.thumbTintColor = IGTRGB(0x0B0B0C);
-        sw.backgroundColor = IGTRGB(0x4A4E55); // the off track
+        sw.onTintColor = IGTPalette(IGTPaletteOn);
+        sw.thumbTintColor = IGTPalette(IGTPaletteThumb);
+        sw.backgroundColor = IGTPalette(IGTPaletteOffTrack); // the off track
         sw.layer.cornerRadius = sw.bounds.size.height / 2;
         __weak UISwitch *weakSwitch = sw;
         [sw addAction:[UIAction actionWithHandler:^(UIAction *a) { IGTSet(key, @(weakSwitch.isOn)); }]
@@ -578,12 +625,12 @@ UIViewController *IGTPageViewController(NSString *title, IGTPageBlock page) {
 @implementation IGTSettingsNav
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    self.overrideUserInterfaceStyle = IGTSettingsIsLight() ? UIUserInterfaceStyleLight : UIUserInterfaceStyleDark;
     UINavigationBarAppearance *a = [UINavigationBarAppearance new];
     [a configureWithOpaqueBackground];
     a.backgroundColor = kIGTBackground;
     a.shadowColor = nil;
-    a.titleTextAttributes = @{ NSForegroundColorAttributeName: UIColor.whiteColor,
+    a.titleTextAttributes = @{ NSForegroundColorAttributeName: kIGTText,
                                NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightBold] };
     self.navigationBar.standardAppearance = a;
     self.navigationBar.scrollEdgeAppearance = a;

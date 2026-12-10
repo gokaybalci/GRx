@@ -75,13 +75,6 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
 }
 
 
-static UIColor *IGTMix(UIColor *a, UIColor *b, CGFloat t) {
-    CGFloat ar, ag, ab, aa, br, bg, bb, ba;
-    [a getRed:&ar green:&ag blue:&ab alpha:&aa];
-    [b getRed:&br green:&bg blue:&bb alpha:&ba];
-    return [UIColor colorWithRed:ar + (br - ar) * t green:ag + (bg - ag) * t blue:ab + (bb - ab) * t alpha:1];
-}
-
 // What the theme turns one resolved background color into: Instagram's base surface becomes the theme's background,
 // its raised grays a step off it, and its blue (buttons, links) the theme's accent. nil leaves the color alone.
 static UIColor *IGTThemedColor(UIColor *c) {
@@ -92,10 +85,10 @@ static UIColor *IGTThemedColor(UIColor *c) {
     if (fabs(r - 0) < 0.05 && fabs(g - 0.39) < 0.08 && fabs(b - 0.88) < 0.06) return gThemeAccent;       // #0064E0
     if (gThemeLight) {
         if (lo >= 0.97) return gThemeBg;
-        if (lo >= 0.9 && hi - lo < 0.06) return IGTMix(gThemeBg, UIColor.blackColor, 0.05);
+        if (lo >= 0.9 && hi - lo < 0.06) return IGTMixColors(gThemeBg, UIColor.blackColor, 0.05);
     } else {
         if (hi <= 0.11) return gThemeBg;
-        if (lum < 0.24 && hi - lo < 0.12) return IGTMix(gThemeBg, UIColor.whiteColor, 0.08);
+        if (lum < 0.24 && hi - lo < 0.12) return IGTMixColors(gThemeBg, UIColor.whiteColor, 0.08);
     }
     return nil;
 }

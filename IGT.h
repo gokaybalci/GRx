@@ -65,6 +65,11 @@ void IGTAccountSaveFollows(void);              // backs up the follower scans to
 
 // Selected chat theme as @{background, accent} UIColors (+ pattern: UIImage once downloaded), or nil for Instagram's own.
 NSDictionary *IGTChatThemeColors(void);
+typedef NS_ENUM(NSInteger, IGTPaletteKind) { IGTPaletteBackground, IGTPaletteCard, IGTPaletteDim, IGTPaletteText, IGTPaletteTile,
+    IGTPaletteLine, IGTPaletteOn, IGTPaletteThumb, IGTPaletteOffTrack };
+UIColor *IGTPalette(IGTPaletteKind kind); // GRx's settings colors: the theme's, or the dark default
+BOOL IGTSettingsIsLight(void);
+UIColor *IGTMixColors(UIColor *a, UIColor *b, CGFloat t);
 void IGTAskRestart(NSString *message); // confirm, then close Instagram so it reopens with the new look
 extern NSString *const IGTSettingsChangedNotification;
 

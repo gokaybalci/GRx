@@ -17,10 +17,10 @@ NSArray<NSDictionary *> *IGTProfileAnalyzerPage(void) {
 
 #pragma mark - Look
 
-#define kPABackground IGTRGB(0x0E1115)
-#define kPACard IGTRGB(0x1C1F24)
-#define kPADim IGTRGB(0x8D9299)
-#define kPALine IGTRGB(0x2E3238)
+#define kPABackground IGTPalette(IGTPaletteBackground)
+#define kPACard IGTPalette(IGTPaletteCard)
+#define kPADim IGTPalette(IGTPaletteDim)
+#define kPALine IGTPalette(IGTPaletteLine)
 
 static UILabel *IGTPALabel(NSString *text, UIFont *font, UIColor *color) {
     UILabel *l = [UILabel new];
@@ -39,11 +39,11 @@ static UIFont *IGTPARounded(CGFloat size, UIFontWeight weight) {
 static UIBarButtonItem *IGTPACircleButton(UIButton *b, NSString *symbol) {
     [b setImage:[UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17
         weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
-    b.tintColor = UIColor.whiteColor;
+    b.tintColor = IGTPalette(IGTPaletteText);
     b.backgroundColor = kPACard;
     b.layer.cornerRadius = 20;
     b.layer.borderWidth = 1;
-    b.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    b.layer.borderColor = [IGTPalette(IGTPaletteText) colorWithAlphaComponent:0.12].CGColor;
     [b.widthAnchor constraintEqualToConstant:40].active = YES;
     [b.heightAnchor constraintEqualToConstant:40].active = YES;
     return [[UIBarButtonItem alloc] initWithCustomView:b];
@@ -140,7 +140,7 @@ static void IGTPAOpenProfile(UINavigationController *nav, NSString *username) {
     UISegmentedControl *filter = [[UISegmentedControl alloc] initWithItems:@[@"All", @"Public", @"Private"]];
     filter.selectedSegmentIndex = 0;
     filter.selectedSegmentTintColor = kPACard;
-    [filter setTitleTextAttributes:@{ NSForegroundColorAttributeName: UIColor.whiteColor } forState:UIControlStateNormal];
+    [filter setTitleTextAttributes:@{ NSForegroundColorAttributeName: IGTPalette(IGTPaletteText) } forState:UIControlStateNormal];
     [filter addTarget:self action:@selector(filterChanged:) forControlEvents:UIControlEventValueChanged];
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 52)];
     filter.translatesAutoresizingMaskIntoConstraints = NO;
@@ -177,7 +177,7 @@ static void IGTPAOpenProfile(UINavigationController *nav, NSString *username) {
 - (UITableViewCell *)tableView:(UITableView *)tv cellForRowAtIndexPath:(NSIndexPath *)ip {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
     cell.backgroundColor = kPACard;
-    cell.textLabel.textColor = UIColor.whiteColor;
+    cell.textLabel.textColor = IGTPalette(IGTPaletteText);
     cell.detailTextLabel.textColor = kPADim;
     NSArray *rows = self.sections[ip.section][@"rows"];
     if (!rows.count) {
@@ -232,10 +232,10 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
         [r.layer addSublayer:l];
     }
     r.track.strokeColor = kPALine.CGColor;
-    r.bar.strokeColor = UIColor.whiteColor.CGColor;
+    r.bar.strokeColor = IGTPalette(IGTPaletteText).CGColor;
     r.bar.strokeEnd = MAX(fraction, 0);
     UILabel *label = IGTPALabel(fraction < 0 ? @"–" : [NSString stringWithFormat:@"%ld%%", lround(fraction * 100)],
-                                IGTPARounded(15, UIFontWeightSemibold), UIColor.whiteColor);
+                                IGTPARounded(15, UIFontWeightSemibold), IGTPalette(IGTPaletteText));
     label.translatesAutoresizingMaskIntoConstraints = NO;
     [r addSubview:label];
     [label.centerXAnchor constraintEqualToAnchor:r.centerXAnchor].active = YES;
@@ -424,7 +424,7 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
     avatar.layer.borderColor = kPALine.CGColor;
 
     UIStackView *nameRow = [[UIStackView alloc] initWithArrangedSubviews:@[IGTPALabel(fullName.length ? fullName : username ?: @"Your profile",
-                                                                                      [UIFont systemFontOfSize:26 weight:UIFontWeightBold], UIColor.whiteColor)]];
+                                                                                      [UIFont systemFontOfSize:26 weight:UIFontWeightBold], IGTPalette(IGTPaletteText))]];
     nameRow.spacing = 8;
     nameRow.alignment = UIStackViewAlignmentCenter;
     if ([IGTSafeValue(me, @"isPrivate") boolValue]) {
@@ -443,7 +443,7 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
     UIStackView *statRow = [UIStackView new];
     statRow.distribution = UIStackViewDistributionFillEqually;
     for (NSArray *s in stats) {
-        UIStackView *stat = [[UIStackView alloc] initWithArrangedSubviews:@[IGTPALabel(s[0], IGTPARounded(22, UIFontWeightSemibold), UIColor.whiteColor),
+        UIStackView *stat = [[UIStackView alloc] initWithArrangedSubviews:@[IGTPALabel(s[0], IGTPARounded(22, UIFontWeightSemibold), IGTPalette(IGTPaletteText)),
                                                                            IGTPALabel(s[1], [UIFont systemFontOfSize:15], kPADim)]];
         stat.axis = UILayoutConstraintAxisVertical;
         [statRow addArrangedSubview:stat];
@@ -465,7 +465,7 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
     BOOL running = IGTFollowScanRunning();
     UIButton *scan = [UIButton buttonWithType:UIButtonTypeSystem];
     [scan setAttributedTitle:[[NSAttributedString alloc] initWithString:running ? @"Scanning…" : @"Scan" attributes:@{
-        NSFontAttributeName: [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: running ? kPADim : UIColor.whiteColor,
+        NSFontAttributeName: [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold], NSForegroundColorAttributeName: running ? kPADim : IGTPalette(IGTPaletteText),
         NSUnderlineStyleAttributeName: @(running ? NSUnderlineStyleNone : NSUnderlineStyleSingle) }] forState:UIControlStateNormal];
     scan.backgroundColor = kPACard;
     scan.layer.cornerRadius = 28;
@@ -484,7 +484,7 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
 }
 
 - (UIView *)title:(NSString *)text action:(void (^)(void))action {
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[IGTPALabel(text, [UIFont systemFontOfSize:26 weight:UIFontWeightBold], UIColor.whiteColor)]];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[IGTPALabel(text, [UIFont systemFontOfSize:26 weight:UIFontWeightBold], IGTPalette(IGTPaletteText))]];
     row.alignment = UIStackViewAlignmentLastBaseline;
     row.layoutMargins = UIEdgeInsetsMake(0, 4, 0, 4);
     row.layoutMarginsRelativeArrangement = YES;
@@ -501,7 +501,7 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
 }
 
 - (UIView *)cardTitle:(NSString *)title rows:(NSArray *)rows of:(NSUInteger)everyone scanned:(BOOL)scanned {
-    UILabel *count = IGTPALabel(scanned ? @(rows.count).description : @"–", IGTPARounded(44, UIFontWeightSemibold), UIColor.whiteColor);
+    UILabel *count = IGTPALabel(scanned ? @(rows.count).description : @"–", IGTPARounded(44, UIFontWeightSemibold), IGTPalette(IGTPaletteText));
     count.adjustsFontSizeToFitWidth = YES;
     count.minimumScaleFactor = 0.5;
     UIStackView *middle = [[UIStackView alloc] initWithArrangedSubviews:@[count,
@@ -535,10 +535,10 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
     }
     [faces.widthAnchor constraintEqualToConstant:30 + (shown - 1) * 22].active = YES;
     [faces.heightAnchor constraintEqualToConstant:30].active = YES;
-    UILabel *review = IGTPALabel(@"Review", [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold], UIColor.whiteColor);
+    UILabel *review = IGTPALabel(@"Review", [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold], IGTPalette(IGTPaletteText));
     UIImageView *chevron = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"
         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIImageSymbolWeightSemibold]]];
-    chevron.tintColor = UIColor.whiteColor;
+    chevron.tintColor = IGTPalette(IGTPaletteText);
     UIStackView *bottom = [[UIStackView alloc] initWithArrangedSubviews:@[faces, [UIView new], review, chevron]];
     bottom.alignment = UIStackViewAlignmentCenter;
     bottom.spacing = 6;
@@ -564,7 +564,7 @@ static void IGTPAShowList(UINavigationController *nav, NSString *title, NSArray<
         row.distribution = UIStackViewDistributionFillEqually;
         for (NSDictionary *item in [activity subarrayWithRange:NSMakeRange(i, 2)]) {
             UIStackView *cell = [[UIStackView alloc] initWithArrangedSubviews:@[
-                IGTPALabel(@([item[@"rows"] count]).description, IGTPARounded(24, UIFontWeightSemibold), UIColor.whiteColor),
+                IGTPALabel(@([item[@"rows"] count]).description, IGTPARounded(24, UIFontWeightSemibold), IGTPalette(IGTPaletteText)),
                 IGTPALabel(item[@"title"], [UIFont systemFontOfSize:16], kPADim)]];
             cell.axis = UILayoutConstraintAxisVertical;
             cell.spacing = 2;

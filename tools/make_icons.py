@@ -321,9 +321,30 @@ def garden():
     return camera(img, '#fbfff2', '#1d5f34', 0.058)
 
 
+def terminal():
+    img = vgrad(N, N, '#04160a', '#010603')
+    glow = Image.new('L', (N, N))
+    ImageDraw.Draw(glow).ellipse((0.12 * N, 0.12 * N, 0.88 * N, 0.88 * N), fill=150)
+    img.paste(Image.new('RGB', (N, N), rgb('#0f6b2c')), mask=glow.filter(ImageFilter.GaussianBlur(0.16 * N)).point(lambda a: a * 0.5))
+    mask = glyph(0.045, s=1.3)
+    for blur in (0.045, 0.014):  # phosphor glow around the tube
+        halo = mask.filter(ImageFilter.GaussianBlur(blur * N)).point(lambda a: min(255, a * 2))
+        img.paste(Image.new('RGB', (N, N), rgb('#1fd160')), mask=halo)
+    img.paste(Image.new('RGB', (N, N), rgb('#b9ffcf')), mask=mask.filter(ImageFilter.MinFilter(5)))
+    d = ImageDraw.Draw(img)
+    c = N / 2
+    d.rectangle((c - 0.05 * N, c - 0.03 * N, c + 0.012 * N, c + 0.075 * N), fill=rgb('#b9ffcf'))  # block cursor in the lens
+    scan = Image.new('L', (N, N), 0)
+    sd = ImageDraw.Draw(scan)
+    for y in range(0, N, 24):  # CRT scanlines
+        sd.rectangle((0, y, N, y + 9), fill=70)
+    img.paste(Image.new('RGB', (N, N), (0, 0, 0)), mask=scan)
+    return img
+
+
 ICONS = {'Clay': clay, 'Line': line, 'Retro': retro, 'Doodle': doodle, 'Glass': glass,
          'Neon': neon, 'Gold': gold, 'Holo': holo, 'Pixel': pixel, 'Stealth': stealth, 'GRx': grx,
-         'Blossom': blossom, 'Starry': starry, 'Ocean': ocean, 'Garden': garden}
+         'Blossom': blossom, 'Starry': starry, 'Ocean': ocean, 'Garden': garden, 'Terminal': terminal}
 
 
 def main():

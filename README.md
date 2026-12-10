@@ -60,7 +60,7 @@ Adding a feature: add a row to the schema in `Settings.mm`, a `%group` with the 
 - Most model and UI code (`IGMedia`, `IGPhoto`, `IGVideo`, `IGTabBar`…) lives in
   `Frameworks/FBSharedFramework.framework`, not the main binary.
 - Instagram ships its own alternate app icons (`CFBundleAlternateIcons`). `build_ipa.py` deletes them and
-  installs GRx's fifteen from `icons/` (drawn by `tools/make_icons.py`); the icon switcher lists whatever is there.
+  installs GRx's sixteen from `icons/` (drawn by `tools/make_icons.py`); the icon switcher lists whatever is there.
 - Networking runs on Meta's Tigon stack and MQTT. GRx never touches it.
 
 ## Hook map

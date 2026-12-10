@@ -78,7 +78,7 @@ Features grouped by area.
 - ➕ Notes: copy text, download or expand note video and audio, like and reaction confirmations, custom note colors and themes
 - ✅ Chat themes: 11 presets + custom background/accent colors (`chatTheme`)
 - ✅ Chat backgrounds: 4 patterns (stars, waves, leaves, doodles) you download from the GRx server when you want them
-- ✅ Themes: Starry Night, Ocean, Garden and Doodles, each with its own colors, chat background and font; each also recolors the whole app (Theme Colors Everywhere) and sets its own app icon, and picking one offers a restart
+- ✅ Themes: Starry Night, Ocean, Garden, Doodles and Terminal (green phosphor, monospaced), each with its own colors, chat background and font; each also recolors the whole app (Theme Colors Everywhere) and sets its own app icon, and picking one offers a restart
 - ➕ Chat themes: bubble colors, gradients, background images, import/export
 - ➕ Chat filters; accurate last-active date; block swipe-up into disappearing mode
 - ➕ Instants: action button, upload from gallery, disable Instants, confirmations, mark seen manually
