@@ -166,7 +166,7 @@ static NSSet *IGTInboxIntroKeys(void) {
 // None of Sparkle/RyukGram/Regram hide it.
 %group RepostIntro
 %hook IGRepostsNUXDialogController
-- (BOOL)canShowProductionNUXWithUserSession:(id)session { return IGTFlag(@"hideRepostIntro") ? NO : %orig; }
+- (BOOL)canShowProductionNUXWithUserSession:(id)session { return NO; } // always: not a setting
 %end
 %end
 

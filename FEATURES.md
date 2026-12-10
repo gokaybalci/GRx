@@ -48,7 +48,7 @@ Features grouped by area.
 ## Reels
 - ✅ Download: long-press the comment button (`downloadButton`)
 - ✅ Hide the suggested accounts card between reels (`hideReelsSuggestedUsers`)
-- ✅ Hide the "You reposted this reel" sheet after reposting (`hideRepostIntro`)
+- ✅ Hide the "You reposted this reel" sheet after reposting (always)
 - ➕ Full action menu: share, repost, copy caption, show date
 - ✅ Like confirmation (`confirmReelLikes`)
 - ➕ Repost confirmation
