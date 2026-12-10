@@ -240,6 +240,21 @@ static void IGTCopyCaption(UIView *mediaCell) {
     IGTToast(@"Caption copied");
 }
 
+// A single video (feed reel): its pill only asks to download, the menu's other rows exist elsewhere.
+static BOOL IGTIsFeedVideo(UIView *cell) {
+    id<IGTMediaLike> media = IGTIvar(cell, "_post");
+    BOOL carousel = [media respondsToSelector:@selector(items)] && [media.items isKindOfClass:NSArray.class] && [media.items count];
+    return !carousel && [media respondsToSelector:@selector(video)] && media.video != nil;
+}
+
+// The video's mute pill (IGDSMediaPill), found through the -audioIndicator getter of the video view inside the cell.
+static UIView *IGTFindMuteIndicator(UIView *v) {
+    id indicator = IGTObjGetter(v, @selector(audioIndicator));
+    if ([indicator isKindOfClass:UIView.class] && [(UIView *)indicator superview]) return indicator;
+    for (UIView *sub in v.subviews) if ((indicator = IGTFindMuteIndicator(sub))) return indicator;
+    return nil;
+}
+
 static void IGTRunPostAction(NSString *action, UIView *cell) {
     if (!cell) return;
     if ([action isEqualToString:@"download"]) IGTDownloadMedia(IGTIvar(cell, "_post"));
@@ -292,21 +307,34 @@ static char kHoldExpandKey;
     if (!button) {
         __weak UIView *weakCell = cell;
         button = IGTPillButton(@"Post actions", ^{
+            if (!weakCell) return;
+            if (IGTIsFeedVideo(weakCell)) { // IGTDownloadMedia asks by itself when Confirm Downloads is on
+                void (^go)(void) = ^{ IGTDownloadMedia(IGTIvar(weakCell, "_post")); };
+                if (IGTFlag(@"confirmDownloads")) go(); else IGTConfirm(@"Download this reel?", @"Download", go);
+                return;
+            }
             NSString *tap = IGTString(@"actionButtonTap");
             if (![tap isEqualToString:@"menu"]) IGTRunPostAction(tap, weakCell);
         });
         button.tag = kDownloadButtonTag;
         // Built on each tap, so it follows the current settings and post.
         button.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^done)(NSArray<UIMenuElement *> *)) {
-            done(weakCell ? IGTPostMenuItems(weakCell) : @[]);
+            done(weakCell && !IGTIsFeedVideo(weakCell) ? IGTPostMenuItems(weakCell) : @[]);
         }]]];
         [self.contentView addSubview:button];
     }
-    button.showsMenuAsPrimaryAction = [IGTString(@"actionButtonTap") isEqualToString:@"menu"];
+    button.showsMenuAsPrimaryAction = [IGTString(@"actionButtonTap") isEqualToString:@"menu"] && !IGTIsFeedVideo(cell);
     button.hidden = NO;
-    // Bottom-right, just above Instagram's sound icon: top-left is covered by full-bleed reels' header, top-right holds the carousel counter.
-    CGRect media = self.contentView.bounds; // shortcut: fixed offsets for the sound icon, not read from its view
-    button.frame = CGRectMake(CGRectGetMaxX(media) - 9 - 36, CGRectGetMaxY(media) - 46 - 36, 36, 36);
+    // Video: centered just above Instagram's mute pill, wherever it sits (full-bleed reels draw their header over the top-left).
+    // Photos, carousels, or no mute pill found: top-left (top-right holds the carousel counter).
+    UIView *mute = IGTIsFeedVideo(cell) ? IGTFindMuteIndicator(self.contentView) : nil;
+    CGRect frame = CGRectMake(6, 6, 36, 36);
+    if (mute) {
+        CGRect m = [mute.superview convertRect:mute.frame toView:self.contentView], bounds = self.contentView.bounds;
+        frame.origin.x = MIN(MAX(CGRectGetMidX(m) - 18, 0), CGRectGetMaxX(bounds) - 36);
+        frame.origin.y = MAX(CGRectGetMinY(m) - 6 - 36, 0);
+    }
+    button.frame = frame;
     [self.contentView bringSubviewToFront:button];
 }
 %end

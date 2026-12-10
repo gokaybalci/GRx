@@ -7,6 +7,15 @@
 NSString *const IGTSettingsChangedNotification = @"GRxSettingsChanged";
 static NSString *const kPrefix = @"grx.";
 
+void IGTAskRestart(NSString *message) {
+    IGTConfirm(message, @"Close Instagram", ^{
+        [NSUserDefaults.standardUserDefaults synchronize];
+        UIApplication *app = UIApplication.sharedApplication;
+        if ([app respondsToSelector:@selector(suspend)]) [app performSelector:@selector(suspend)];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
+    });
+}
+
 static NSString *IGTKey(NSString *key) { return [kPrefix stringByAppendingString:key]; }
 
 BOOL IGTFlag(NSString *key) { return [NSUserDefaults.standardUserDefaults boolForKey:IGTKey(key)]; }
@@ -288,14 +297,7 @@ static char kHeaderTapKey;
 }
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
 // iOS won't let an app relaunch itself: go to the Home Screen, then quit, so the next tap starts it fresh.
-- (void)restartInstagram {
-    IGTConfirm(@"Close Instagram so your changes apply? Open it again from the Home Screen.", @"Close Instagram", ^{
-        [NSUserDefaults.standardUserDefaults synchronize];
-        UIApplication *app = UIApplication.sharedApplication;
-        if ([app respondsToSelector:@selector(suspend)]) [app performSelector:@selector(suspend)];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
-    });
-}
+- (void)restartInstagram { IGTAskRestart(@"Close Instagram so your changes apply? Open it again from the Home Screen."); }
 - (void)back { [self.navigationController popViewControllerAnimated:YES]; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self reload]; }
 

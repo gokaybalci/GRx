@@ -231,9 +231,99 @@ def grx():
     ImageDraw.Draw(img).text((c, 0.8 * N), 'GRx', font=font, fill=(255, 255, 255), anchor='mm')
     return img
 
+# Theme icons: one for each built-in theme (Doodles uses Doodle). Each draws Instagram's camera in the theme's colors
+# with the theme's motif around it, so it still reads as Instagram.
+
+def camera(img, fill='#ffffff', shade='#000000', w=0.06):
+    """Instagram's camera glyph, raised a little off the background."""
+    return emboss(img, glyph(w), fill, '#ffffff', shade, depth=0.014, soft=0.02)
+
+
+def flower(d, cx, cy, r, petal='#fff7f9', edge='#ee6f93', core='#f9c74f', rot=0):
+    """Five rounded petals around a gold center, r = the flower's radius."""
+    for i in range(5):
+        a = math.radians(rot + i * 72)
+        px, py = cx + math.sin(a) * r * 0.52, cy - math.cos(a) * r * 0.52
+        d.ellipse((px - r * 0.42, py - r * 0.42, px + r * 0.42, py + r * 0.42), fill=rgb(petal), outline=rgb(edge),
+                  width=max(2, round(r * 0.07)))
+    d.ellipse((cx - r * 0.26, cy - r * 0.26, cx + r * 0.26, cy + r * 0.26), fill=rgb(core))
+
+
+def blossom():
+    img = vgrad(N, N, '#ffe9ef', '#f4a0ba')
+    d = ImageDraw.Draw(img)
+    for x, y, r, rot in ((0.16, 0.18, 0.1, 10), (0.86, 0.84, 0.12, 40), (0.84, 0.14, 0.06, 20), (0.14, 0.86, 0.07, 55)):
+        flower(d, x * N, y * N, r * N, rot=rot)  # petals scattered in the corners
+    img = camera(img, '#ffffff', '#b8456b')
+    flower(ImageDraw.Draw(img), N / 2, N / 2, 0.11 * N)  # the lens is a flower
+    return img
+
+
+def sparkle(d, x, y, r, fill):
+    """Four-point star."""
+    k = r * 0.22
+    d.polygon([(x, y - r), (x + k, y - k), (x + r, y), (x + k, y + k), (x, y + r), (x - k, y + k), (x - r, y), (x - k, y - k)], fill=fill)
+
+
+def starry():
+    img = vgrad(N, N, '#1b2a6b', '#080b22')
+    glow = Image.new('L', (N, N))
+    ImageDraw.Draw(glow).ellipse((0.2 * N, 0.2 * N, 0.8 * N, 0.8 * N), fill=140)
+    img.paste(Image.new('RGB', (N, N), rgb('#5b6fe0')), mask=glow.filter(ImageFilter.GaussianBlur(0.14 * N)).point(lambda a: a * 0.45))
+    d = ImageDraw.Draw(img)
+    rnd = random.Random(21)
+    for _ in range(30):
+        x, y = rnd.uniform(0.04, 0.96) * N, rnd.uniform(0.04, 0.96) * N
+        r = rnd.uniform(0.004, 0.011) * N
+        d.ellipse((x - r, y - r, x + r, y + r), fill=(235, 240, 255))
+    img = camera(img, '#ffe9a8', '#000000', 0.055)  # moon-gold camera
+    d = ImageDraw.Draw(img)
+    sparkle(d, 0.69 * N, 0.31 * N, 0.05 * N, rgb('#ffffff'))  # in place of the camera's dot
+    sparkle(d, 0.15 * N, 0.16 * N, 0.07 * N, rgb('#ffffff'))
+    sparkle(d, 0.86 * N, 0.85 * N, 0.045 * N, rgb('#cfd8ff'))
+    return img
+
+
+def ocean():
+    img = vgrad(N, N, '#7fe3e0', '#0b3a5c')
+    d = ImageDraw.Draw(img)
+    d.ellipse((0.66 * N, 0.08 * N, 0.88 * N, 0.3 * N), fill=rgb('#fff3c4'))  # sun
+    layers = [(0.62, 0.04, '#2aa9c4', 5.0), (0.72, 0.045, '#1b84ab', 4.0), (0.83, 0.05, '#126289', 3.0), (0.93, 0.05, '#0b4469', 2.0)]
+    for y0, amp, col, freq in layers:
+        crest = [(x, y0 * N + amp * N * math.sin(x / N * freq * math.pi + y0 * 9)) for x in range(0, N + 1, 8)]
+        d.polygon(crest + [(N, N), (0, N)], fill=rgb(col))
+        d.line(crest, fill=(255, 255, 255), width=round(0.009 * N), joint='curve')  # foam
+    return camera(img, '#ffffff', '#04243a', 0.058)
+
+
+def garden():
+    img = vgrad(N, N, '#dff5d0', '#6fbf73')
+
+    def leaf(cx, cy, length, width, angle, fill, vein):
+        layer = Image.new('RGBA', (N, N), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        top = cy - length / 2
+        pts = [(cx + width / 2 * math.sin(math.pi * i / 60) ** 0.8, top + length * i / 60) for i in range(61)]
+        pts += [(cx - (x - cx), y) for x, y in reversed(pts)]
+        ld.polygon(pts, fill=rgb(fill) + (255,))
+        ld.line((cx, top + 0.04 * length, cx, cy + length * 0.6), fill=rgb(vein) + (255,), width=round(0.01 * N))
+        for k in range(1, 6):
+            y = top + length * (0.12 + k * 0.14)
+            for sign in (1, -1):
+                ld.line((cx, y, cx + sign * width * 0.34, y - length * 0.1), fill=rgb(vein) + (255,), width=round(0.006 * N))
+        return layer.rotate(angle, center=(cx, cy), resample=Image.BICUBIC)
+
+    # leaves growing in from the corners, behind the camera
+    for cx, cy, ln, w, ang, col, vein in ((0.12, 0.88, 0.5, 0.2, -40, '#3f9d5c', '#2a7a45'), (0.9, 0.9, 0.46, 0.19, 35, '#2f8a4d', '#1d5f34'),
+                                          (0.88, 0.1, 0.34, 0.14, 140, '#4cae67', '#2f8a4d'), (0.1, 0.12, 0.3, 0.12, -140, '#4cae67', '#2f8a4d')):
+        layer = leaf(cx * N, cy * N, ln * N, w * N, ang, col, vein)
+        img.paste(layer.convert('RGB'), mask=layer.split()[3])
+    return camera(img, '#fbfff2', '#1d5f34', 0.058)
+
 
 ICONS = {'Clay': clay, 'Line': line, 'Retro': retro, 'Doodle': doodle, 'Glass': glass,
-         'Neon': neon, 'Gold': gold, 'Holo': holo, 'Pixel': pixel, 'Stealth': stealth, 'GRx': grx}
+         'Neon': neon, 'Gold': gold, 'Holo': holo, 'Pixel': pixel, 'Stealth': stealth, 'GRx': grx,
+         'Blossom': blossom, 'Starry': starry, 'Ocean': ocean, 'Garden': garden}
 
 
 def main():

@@ -65,6 +65,7 @@ void IGTAccountSaveFollows(void);              // backs up the follower scans to
 
 // Selected chat theme as @{background, accent} UIColors (+ pattern: UIImage once downloaded), or nil for Instagram's own.
 NSDictionary *IGTChatThemeColors(void);
+void IGTAskRestart(NSString *message); // confirm, then close Instagram so it reopens with the new look
 extern NSString *const IGTSettingsChangedNotification;
 
 // Hook safety: class exists and implements `sel` itself (not inherited).

@@ -9,6 +9,8 @@ static NSCache<NSString *, UIFont *> *gFontCache;
 static NSCache<NSString *, NSNumber *> *gScaled;
 static __thread BOOL gBuildingFont;
 static BOOL gTrueBlack;
+static UIColor *gThemeBg, *gThemeAccent; // Theme Colors Everywhere: the chat theme's colors, nil while off
+static BOOL gThemeLight;                  // the theme's background is light
 static UIKeyboardAppearance gKeyboard; // 0 = Instagram's own
 BOOL gIGTKeyboardHooked; // our own fontWithDescriptor: call must not be converted again
 
@@ -72,6 +74,47 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
     return a > 0.99 && r + g + b > 0 && MAX(r, MAX(g, b)) <= 0.11 && fabs(r - g) < 0.02 && fabs(g - b) < 0.02;
 }
 
+
+static UIColor *IGTMix(UIColor *a, UIColor *b, CGFloat t) {
+    CGFloat ar, ag, ab, aa, br, bg, bb, ba;
+    [a getRed:&ar green:&ag blue:&ab alpha:&aa];
+    [b getRed:&br green:&bg blue:&bb alpha:&ba];
+    return [UIColor colorWithRed:ar + (br - ar) * t green:ag + (bg - ag) * t blue:ab + (bb - ab) * t alpha:1];
+}
+
+// What the theme turns one resolved background color into: Instagram's base surface becomes the theme's background,
+// its raised grays a step off it, and its blue (buttons, links) the theme's accent. nil leaves the color alone.
+static UIColor *IGTThemedColor(UIColor *c) {
+    CGFloat r, g, b, a;
+    if (![c getRed:&r green:&g blue:&b alpha:&a] || a < 0.99) return nil;
+    CGFloat hi = MAX(r, MAX(g, b)), lo = MIN(r, MIN(g, b)), lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (fabs(r - 0) < 0.05 && fabs(g - 0.584) < 0.08 && fabs(b - 0.965) < 0.06) return gThemeAccent;     // #0095F6
+    if (fabs(r - 0) < 0.05 && fabs(g - 0.39) < 0.08 && fabs(b - 0.88) < 0.06) return gThemeAccent;       // #0064E0
+    if (gThemeLight) {
+        if (lo >= 0.97) return gThemeBg;
+        if (lo >= 0.9 && hi - lo < 0.06) return IGTMix(gThemeBg, UIColor.blackColor, 0.05);
+    } else {
+        if (hi <= 0.11) return gThemeBg;
+        if (lum < 0.24 && hi - lo < 0.12) return IGTMix(gThemeBg, UIColor.whiteColor, 0.08);
+    }
+    return nil;
+}
+
+static UIColor *IGTThemedBackground(UIColor *color) {
+    UITraitCollection *dark = [UITraitCollection traitCollectionWithUserInterfaceStyle:UIUserInterfaceStyleDark];
+    UITraitCollection *light = [UITraitCollection traitCollectionWithUserInterfaceStyle:UIUserInterfaceStyleLight];
+    BOOL dynamic = ![[color resolvedColorWithTraitCollection:dark] isEqual:[color resolvedColorWithTraitCollection:light]];
+    if (!dynamic) { // fixed colors are mostly buttons and badges: only Instagram's blue is ours
+        UIColor *themed = IGTThemedColor([color resolvedColorWithTraitCollection:light]);
+        return themed && themed == gThemeAccent ? themed : color;
+    }
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
+        UIColor *resolved = [color resolvedColorWithTraitCollection:tc];
+        if (!gThemeBg || (tc.userInterfaceStyle == UIUserInterfaceStyleDark) == gThemeLight) return resolved; // theme off, or other mode
+        return IGTThemedColor(resolved) ?: resolved;
+    }];
+}
+
 %group Font
 %hook UIFont
 + (UIFont *)systemFontOfSize:(CGFloat)size { return IGT_CONVERT(%orig); }
@@ -88,7 +131,8 @@ static BOOL IGTIsDarkModeGray(UIColor *color) {
 %hook UIView
 - (void)setBackgroundColor:(UIColor *)color {
     // Grays set while it's off stay gray until they're set again (or Instagram restarts).
-    if (gTrueBlack && color && IGTIsDarkModeGray(color)) {
+    if (gThemeBg && color) color = IGTThemedBackground(color);
+    else if (gTrueBlack && color && IGTIsDarkModeGray(color)) {
         UIColor *original = color;
         color = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
             return tc.userInterfaceStyle == UIUserInterfaceStyleDark && gTrueBlack ? UIColor.blackColor
@@ -124,6 +168,12 @@ static void IGTApplyKeyboard(UIView<UITextInputTraits> *field) {
 
 static void IGTReadLiveSettings(void) {
     gTrueBlack = IGTFlag(@"trueBlack");
+    NSDictionary *chat = IGTFlag(@"themeColors") ? IGTChatThemeColors() : nil;
+    gThemeBg = chat[@"background"];
+    gThemeAccent = chat[@"accent"];
+    CGFloat r = 0, g = 0, b = 0, a = 0;
+    [gThemeBg getRed:&r green:&g blue:&b alpha:&a];
+    gThemeLight = 0.299 * r + 0.587 * g + 0.114 * b >= 0.5;
     NSString *k = IGTString(@"keyboard");
     gKeyboard = [k isEqualToString:@"dark"] ? UIKeyboardAppearanceDark : [k isEqualToString:@"light"] ? UIKeyboardAppearanceLight : UIKeyboardAppearanceDefault;
 }

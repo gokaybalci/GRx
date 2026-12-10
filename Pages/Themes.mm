@@ -90,32 +90,34 @@ NSDictionary *IGTChatThemeColors(void) {
 
 static BOOL gApplying; // switching themes: our own IGTSet calls aren't edits
 
-static NSArray<NSString *> *IGTThemeKeys(void) { return @[@"appearance", @"trueBlack", @"keyboard", @"appIcon", @"appFont", @"fontSize", @"chatTheme", @"chatThemeBackground", @"chatThemeAccent"]; }
+static BOOL IGTIsSwitchKey(NSString *k) { return [k isEqualToString:@"trueBlack"] || [k isEqualToString:@"themeColors"]; }
+
+static NSArray<NSString *> *IGTThemeKeys(void) { return @[@"appearance", @"trueBlack", @"themeColors", @"keyboard", @"appIcon", @"appFont", @"fontSize", @"chatTheme", @"chatThemeBackground", @"chatThemeAccent"]; }
 
 static NSArray<NSDictionary *> *IGTBuiltInThemes(void) {
     return @[
         @{ @"id": @"blossom", @"name": @"Blossom", @"builtIn": @YES,
-           @"values": @{ @"appearance": @"light", @"trueBlack": @NO, @"keyboard": @"light", @"appIcon": @"", @"appFont": @"", @"chatTheme": @"rose" },
+           @"values": @{ @"appearance": @"light", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"light", @"appIcon": @"Blossom", @"appFont": @"", @"chatTheme": @"rose" },
            @"preview": @[@"#FDE6EC", @"#FBD0DC", @"#FFFFFF", @"#F2557C"] }, // card, panel, incoming bubble, accent
         // Fonts ship with iOS; the chat pattern shows once it's downloaded (Chat Themes › Backgrounds).
         @{ @"id": @"starry", @"name": @"Starry Night", @"builtIn": @YES,
-           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"keyboard": @"dark", @"appIcon": @"", @"appFont": @"Avenir Next", @"chatTheme": @"stars" },
+           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"dark", @"appIcon": @"Starry", @"appFont": @"Avenir Next", @"chatTheme": @"stars" },
            @"preview": @[@"#0B1020", @"#151B33", @"#1F2747", @"#7C9CFF"] },
         @{ @"id": @"ocean", @"name": @"Ocean", @"builtIn": @YES,
-           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"keyboard": @"dark", @"appIcon": @"", @"appFont": @"Futura", @"chatTheme": @"waves" },
+           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"dark", @"appIcon": @"Ocean", @"appFont": @"Futura", @"chatTheme": @"waves" },
            @"preview": @[@"#0E3A4F", @"#12475F", @"#1A5A75", @"#4FD1C5"] },
         @{ @"id": @"garden", @"name": @"Garden", @"builtIn": @YES,
-           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"keyboard": @"dark", @"appIcon": @"", @"appFont": @"Georgia", @"chatTheme": @"leaves" },
+           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"dark", @"appIcon": @"Garden", @"appFont": @"Georgia", @"chatTheme": @"leaves" },
            @"preview": @[@"#14261C", @"#1B3326", @"#244232", @"#7BD389"] },
         @{ @"id": @"doodles", @"name": @"Doodles", @"builtIn": @YES,
-           @"values": @{ @"appearance": @"light", @"trueBlack": @NO, @"keyboard": @"light", @"appIcon": @"", @"appFont": @"Chalkboard SE", @"chatTheme": @"doodles" },
+           @"values": @{ @"appearance": @"light", @"trueBlack": @NO, @"themeColors": @YES, @"keyboard": @"light", @"appIcon": @"Doodle", @"appFont": @"Chalkboard SE", @"chatTheme": @"doodles" },
            @"preview": @[@"#FAF7F0", @"#F0EADC", @"#FFFFFF", @"#8A6D3B"] },
     ];
 }
 
 static NSDictionary *IGTLiveValues(void) {
     NSMutableDictionary *v = [NSMutableDictionary dictionary];
-    for (NSString *k in IGTThemeKeys()) v[k] = [k isEqualToString:@"trueBlack"] ? @(IGTFlag(k)) : IGTString(k);
+    for (NSString *k in IGTThemeKeys()) v[k] = IGTIsSwitchKey(k) ? @(IGTFlag(k)) : IGTString(k);
     return v;
 }
 
@@ -153,8 +155,8 @@ static void IGTUseTheme(NSDictionary *theme) {
     NSDictionary *live = IGTLiveValues(), *values = theme[@"values"];
     gApplying = YES;
     for (NSString *k in IGTThemeKeys()) {
-        id v = values[k];
-        BOOL typed = [k isEqualToString:@"trueBlack"] ? [v isKindOfClass:NSNumber.class] : [v isKindOfClass:NSString.class];
+        id v = values[k] ?: ([k isEqualToString:@"themeColors"] ? @NO : nil); // themes saved before it existed don't recolor the app
+        BOOL typed = IGTIsSwitchKey(k) ? [v isKindOfClass:NSNumber.class] : [v isKindOfClass:NSString.class];
         if (typed && ![v isEqual:live[k]]) IGTSet(k, v); // unchanged icon: no iOS alert
     }
     gApplying = NO;
@@ -217,7 +219,7 @@ static NSDictionary *IGTThemeFromJSON(NSData *data) {
     NSMutableDictionary *values = [NSMutableDictionary dictionary];
     for (NSString *k in IGTThemeKeys()) { // only known keys, with the right type
         id v = file[@"values"][k];
-        if ([k isEqualToString:@"trueBlack"] ? [v isKindOfClass:NSNumber.class] : [v isKindOfClass:NSString.class]) values[k] = v;
+        if (IGTIsSwitchKey(k) ? [v isKindOfClass:NSNumber.class] : [v isKindOfClass:NSString.class]) values[k] = v;
     }
     NSString *name = [file[@"name"] isKindOfClass:NSString.class] && [file[@"name"] length] ? file[@"name"] : @"Imported Theme";
     return values.count ? @{ @"name": name, @"values": values } : nil;
@@ -412,7 +414,13 @@ static UIView *IGTThemeCard(NSDictionary *theme, BOOL selected, UINavigationCont
 
     __weak UIView *weakWrap = wrap;
     IGTBlockTarget *tap = [IGTBlockTarget new];
-    tap.block = ^(id g) { if (!selected) { IGTUseTheme(theme); IGTRefresh(nav); } };
+    tap.block = ^(id g) {
+        if (selected) return;
+        IGTUseTheme(theme);
+        IGTRefresh(nav);
+        // Fonts and the colors of screens that are already open are only read when Instagram starts.
+        IGTAskRestart([NSString stringWithFormat:@"Close Instagram so %@ applies everywhere? Open it again from the Home Screen.", theme[@"name"]]);
+    };
     IGTOnGesture(wrap, [UITapGestureRecognizer new], tap);
     IGTBlockTarget *hold = [IGTBlockTarget new];
     hold.block = ^(UILongPressGestureRecognizer *g) { if (g.state == UIGestureRecognizerStateBegan) IGTThemeMenu(theme, nav, weakWrap); };
@@ -566,6 +574,8 @@ static NSArray<NSDictionary *> *IGTCustomizePage(void) {
         @{ @"key": @"trueBlack", @"title": @"Pure Black (OLED)", @"icon": @"moon", @"subtitle": @"Black instead of dark gray in dark mode",
            @"default": @YES },
     ] mutableCopy];
+    [items insertObject:@{ @"key": @"themeColors", @"title": @"Theme Colors Everywhere", @"icon": @"paintpalette",
+                           @"subtitle": @"Backgrounds and buttons use the chat theme's colors", @"default": @NO } atIndex:1];
     if (gIGTKeyboardHooked)
         [items addObject:@{ @"key": @"keyboard", @"title": @"Keyboard", @"icon": @"keyboard", @"default": @"", @"choices": keyboard }];
     [items addObject:@{ @"key": @"appIcon", @"title": @"App Icon", @"icon": @"app.dashed", @"default": @"", @"choices": icons }];

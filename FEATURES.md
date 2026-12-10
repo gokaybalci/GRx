@@ -78,7 +78,7 @@ Features grouped by area.
 - ➕ Notes: copy text, download or expand note video and audio, like and reaction confirmations, custom note colors and themes
 - ✅ Chat themes: 11 presets + custom background/accent colors (`chatTheme`)
 - ✅ Chat backgrounds: 4 patterns (stars, waves, leaves, doodles) you download from the GRx server when you want them
-- ✅ Themes: Starry Night, Ocean, Garden and Doodles, each with its own colors, chat background and font
+- ✅ Themes: Starry Night, Ocean, Garden and Doodles, each with its own colors, chat background and font; each also recolors the whole app (Theme Colors Everywhere) and sets its own app icon, and picking one offers a restart
 - ➕ Chat themes: bubble colors, gradients, background images, import/export
 - ➕ Chat filters; accurate last-active date; block swipe-up into disappearing mode
 - ➕ Instants: action button, upload from gallery, disable Instants, confirmations, mark seen manually
@@ -116,7 +116,7 @@ Features grouped by area.
 - ✅ Hide in-app message, activity and other-account banners (`hideMessageBanners`, `hideActivityBanners`, `hideOtherAccountBanners`)
 - ✅ Remove tracking from copied Instagram links (`cleanCopiedLinks`)
 - ✅ Light or dark override (`appearance`); pure black in dark mode (`trueBlack`)
-- ✅ App icon switcher (Themes → Customize, and GRx tab): Instagram's camera in ten styles plus the GRx pill, replacing Instagram's alternates (`appIcon`; `icons/`, `tools/make_icons.py`)
+- ✅ App icon switcher (Themes → Customize, and GRx tab): Instagram's camera in ten styles, the GRx pill and one for each built-in theme, replacing Instagram's alternates (`appIcon`; `icons/`, `tools/make_icons.py`)
 - ✅ App font: any installed font family, app-wide (`appFont`)
 - ✅ Get more fonts: Google Fonts; browse by category (Sans, Serif, Display, Handwriting, Mono), download, use as app font; swipe to delete (`googleFonts`)
 - ➕ Custom fonts in stories and chat
