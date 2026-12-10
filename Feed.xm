@@ -304,7 +304,9 @@ static char kHoldExpandKey;
     }
     button.showsMenuAsPrimaryAction = [IGTString(@"actionButtonTap") isEqualToString:@"menu"];
     button.hidden = NO;
-    button.frame = CGRectMake(6, 6, 36, 36); // top-left: top-right holds the carousel counter
+    // Bottom-right, just above Instagram's sound icon: top-left is covered by full-bleed reels' header, top-right holds the carousel counter.
+    CGRect media = self.contentView.bounds; // shortcut: fixed offsets for the sound icon, not read from its view
+    button.frame = CGRectMake(CGRectGetMaxX(media) - 9 - 36, CGRectGetMaxY(media) - 46 - 36, 36, 36);
     [self.contentView bringSubviewToFront:button];
 }
 %end
