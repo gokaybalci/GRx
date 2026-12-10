@@ -94,6 +94,8 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
                    @"subtitle": @"Threads items in your activity." },
                 @{ @"key": @"hideSurveys", @"title": @"Surveys", @"default": @YES,
                    @"subtitle": @"Feedback questions in the feed and reels." },
+                @{ @"key": @"hideRepostIntro", @"title": @"Repost Intro", @"default": @YES,
+                   @"subtitle": @"The \"You reposted this reel\" sheet after each repost." },
             ]),
         ] },
     ];

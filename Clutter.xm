@@ -14,6 +14,7 @@
 @interface IGScopedDefaults : NSObject @end
 @interface IGQuickSnapClippingHostView : UIView @end
 @interface IGStoryMusicMidcardViewController : NSObject @end
+@interface IGRepostsNUXDialogController : NSObject @end
 
 static BOOL IGTClassHas(id o, NSString *part) {
     return o && [NSStringFromClass([o class]) rangeOfString:part].location != NSNotFound;
@@ -160,6 +161,15 @@ static NSSet *IGTInboxIntroKeys(void) {
 %end
 %end
 
+// "You reposted this reel" after a repost: the caller (458, 0x10c874f70) shows the sheet only if this returns YES and
+// otherwise just returns; the repost is already done. Its seen key didn't stick, so it came back every launch.
+// None of Sparkle/RyukGram/Regram hide it.
+%group RepostIntro
+%hook IGRepostsNUXDialogController
+- (BOOL)canShowProductionNUXWithUserSession:(id)session { return IGTFlag(@"hideRepostIntro") ? NO : %orig; }
+%end
+%end
+
 // The Instants corner stack floating at the side of the chats list lives in this host view (458).
 %group InstantsStack
 %hook IGQuickSnapClippingHostView
@@ -201,6 +211,9 @@ static NSSet *IGTInboxIntroKeys(void) {
         %init(MetaAISearch);
     if (IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(boolForKey:), @"inbox intro sheets")
         && IGTCanHook(objc_getClass("IGScopedDefaults"), @selector(integerForKey:), @"share sheet tip")) %init(InboxIntros);
+    Class repostNUX = objc_getClass("_TtC17IGRepostsSharedUI28IGRepostsNUXDialogController");
+    if (IGTCanHook(repostNUX, @selector(canShowProductionNUXWithUserSession:), @"repost intro"))
+        %init(RepostIntro, IGRepostsNUXDialogController = repostNUX);
     Class stack = objc_getClass("_TtC40IGQuickSnapCornerStackCardHostController27IGQuickSnapClippingHostView");
     if (IGTCanHook(stack, @selector(layoutSubviews), @"Instants corner stack")
         && IGTCanHook(stack, @selector(pointInside:withEvent:), @"Instants corner stack"))
