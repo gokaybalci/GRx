@@ -56,6 +56,7 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
                 @{ @"key": @"hideFeedYourAlgo", @"title": @"Your Algorithm Card", @"default": @YES },
             ]]),
             IGTPlace(@"Reels", @"Takes effect on reels that load after the change.", [IGTAdRow(@"hideReelsAds", @"Reels Ads") arrayByAddingObjectsFromArray:@[
+                @{ @"key": @"hideReelsSuggestedUsers", @"title": @"Suggested Accounts", @"default": @YES },
                 @{ @"key": @"hideReelsRepost", @"title": @"Repost Button", @"default": @YES },
                 @{ @"key": @"hideReelsVisualSearch", @"title": @"Visual Search Button", @"default": @YES },
                 @{ @"key": @"hideReelsUpsell", @"title": @"Promo Cards", @"default": @YES,

@@ -5,6 +5,7 @@
 
 @interface IGMainFeedListAdapterDataSource : NSObject @end
 @interface IGSundialFeedAdHandler : NSObject @end
+@interface IGSundialFeedDataSource : NSObject @end
 @interface IGFeedItemTextMediaAccessor : NSObject @end
 @interface IGExploreListKitDataSource : NSObject @end
 @interface IGFeedMediaPlaybackEligibility : NSObject @end
@@ -86,6 +87,21 @@ static BOOL IGTHideFeedObject(id o) {
     if (!IGTHideAds(@"hideExploreAds") || ![objects isKindOfClass:NSArray.class]) return objects;
     return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) {
         return !IGTIsSponsored(o);
+    }]];
+}
+%end
+%end
+
+// The "Suggested for you" accounts card between reels. Sparkle (458, general_hide_suggested_users_reels) filters this
+// list the same way: drops IGSuggestedUserInReelsModel and IGHScrollAYMFModel items.
+%group ReelsSuggestedUsers
+%hook IGSundialFeedDataSource
+- (NSArray *)objectsForListAdapter:(id)adapter {
+    NSArray *objects = %orig;
+    if (!IGTFlag(@"hideReelsSuggestedUsers") || ![objects isKindOfClass:NSArray.class]) return objects;
+    Class reels = objc_getClass("IGSuggestedUserInReelsModel"), aymf = objc_getClass("IGHScrollAYMFModel");
+    return [objects filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(id o, NSDictionary *b) {
+        return !((reels && [o isKindOfClass:reels]) || (aymf && [o isKindOfClass:aymf]));
     }]];
 }
 %end
@@ -514,6 +530,9 @@ static void IGTApplyPostButtons(UIView *bar) {
     Class explore = objc_getClass("_TtC28IGExploreViewControllerSwift26IGExploreListKitDataSource");
     if (IGTCanHook(explore, @selector(objectsForListAdapter:), @"Explore ads"))
         %init(ExploreAds, IGExploreListKitDataSource = explore);
+    Class reelsData = objc_getClass("_TtC23IGSundialFeedDataSource23IGSundialFeedDataSource");
+    if (IGTCanHook(reelsData, @selector(objectsForListAdapter:), @"reels suggested accounts"))
+        %init(ReelsSuggestedUsers, IGSundialFeedDataSource = reelsData);
     if (IGTCanHook(objc_getClass("IGSundialFeedAdHandler"), @selector(_isAdsFree), @"reels ads"))
         %init(ReelsAds);
     Class ads = objc_getClass("IGAdRequestPaginationHandler");
