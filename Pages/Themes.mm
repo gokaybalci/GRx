@@ -7,9 +7,13 @@
 
 #pragma mark - Chat themes
 
-// Chat theme presets: id, label, background, accent.
+// Chat theme presets: id, label, background, accent, optional background pattern.
 static NSArray<NSArray<NSString *> *> *IGTChatThemePresets(void) {
     return @[
+        @[@"stars", @"Starry Night", @"#0B1020", @"#7C9CFF", @"stars"],
+        @[@"waves", @"Ocean Waves", @"#0E3A4F", @"#4FD1C5", @"waves"],
+        @[@"leaves", @"Garden", @"#14261C", @"#7BD389", @"leaves"],
+        @[@"doodles", @"Doodles", @"#FAF7F0", @"#8A6D3B", @"doodles"],
         @[@"black", @"Black", @"#000000", @"#5B3BF5"],
         @[@"midnight", @"Midnight", @"#0B1020", @"#7C9CFF"],
         @[@"ocean", @"Ocean", @"#0E3A4F", @"#4FD1C5"],
@@ -20,16 +24,66 @@ static NSArray<NSArray<NSString *> *> *IGTChatThemePresets(void) {
     ];
 }
 
+// Patterns: seamless PNG tiles (tools/make_patterns.py) on the GRx server. Only downloaded when you tap Download.
+static NSArray<NSArray<NSString *> *> *IGTChatPatterns(void) {
+    return @[@[@"stars", @"Stars"], @[@"waves", @"Waves"], @[@"leaves", @"Leaves"], @[@"doodles", @"Doodles"]];
+}
+
+static NSURL *IGTChatPatternFile(NSString *name) {
+    NSURL *lib = [NSFileManager.defaultManager URLsForDirectory:NSLibraryDirectory inDomains:NSUserDomainMask].firstObject;
+    return [[lib URLByAppendingPathComponent:@"GRx-Backgrounds"] URLByAppendingPathComponent:[name stringByAppendingString:@".png"]];
+}
+
+static NSCache *IGTChatPatternCache(void) {
+    static NSCache *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSCache new]; });
+    return cache;
+}
+
+static UIImage *IGTChatPattern(NSString *name) {
+    if (!name.length) return nil;
+    NSCache *cache = IGTChatPatternCache();
+    UIImage *img = [cache objectForKey:name];
+    if (img) return img;
+    NSData *data = [NSData dataWithContentsOfURL:IGTChatPatternFile(name)];
+    img = data ? [UIImage imageWithData:data scale:3] : nil; // tiles are drawn for @3x
+    if (img) [cache setObject:img forKey:name];
+    return img;
+}
+
+static void IGTDownloadChatPattern(NSString *name, void (^done)(BOOL ok)) {
+    NSString *server = [@GRX_ACCOUNT_SERVER stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]];
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@/backgrounds/%@.png", server, name]];
+    if (![server hasPrefix:@"https://"] || !url) { done(NO); return; }
+    [[NSURLSession.sharedSession downloadTaskWithURL:url completionHandler:^(NSURL *tmp, NSURLResponse *r, NSError *err) {
+        NSFileManager *fm = NSFileManager.defaultManager;
+        NSURL *dest = IGTChatPatternFile(name);
+        // An error page is not an image: keep only a 200 that UIKit can read.
+        BOOL ok = tmp && [(NSHTTPURLResponse *)r statusCode] == 200 && [UIImage imageWithData:[NSData dataWithContentsOfURL:tmp]];
+        if (ok) {
+            [fm createDirectoryAtURL:dest.URLByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
+            [fm removeItemAtURL:dest error:nil];
+            ok = [fm moveItemAtURL:tmp toURL:dest error:&err];
+        }
+        if (!ok) IGTLog(@"chat background %@ failed: HTTP %ld %@", name, (long)[(NSHTTPURLResponse *)r statusCode], err.localizedDescription);
+        dispatch_async(dispatch_get_main_queue(), ^{ done(ok); });
+    }] resume];
+}
+
 NSDictionary *IGTChatThemeColors(void) {
     NSString *theme = IGTString(@"chatTheme");
-    NSString *bg = nil, *accent = nil;
+    NSString *bg = nil, *accent = nil, *pattern = nil;
     if ([theme isEqualToString:@"custom"]) {
         bg = IGTString(@"chatThemeBackground");
         accent = IGTString(@"chatThemeAccent");
     }
-    for (NSArray *p in IGTChatThemePresets()) if ([p[0] isEqualToString:theme]) { bg = p[2]; accent = p[3]; }
+    for (NSArray *p in IGTChatThemePresets())
+        if ([p[0] isEqualToString:theme]) { bg = p[2]; accent = p[3]; pattern = p.count > 4 ? p[4] : nil; }
     UIColor *b = IGTColorFromHex(bg), *a = IGTColorFromHex(accent);
-    return (b && a) ? @{ @"background": b, @"accent": a } : nil;
+    if (!b || !a) return nil;
+    UIImage *tile = IGTChatPattern(pattern); // nil until downloaded: the plain colors show
+    return tile ? @{ @"background": b, @"accent": a, @"pattern": tile } : @{ @"background": b, @"accent": a };
 }
 
 #pragma mark - Theme store
@@ -43,6 +97,19 @@ static NSArray<NSDictionary *> *IGTBuiltInThemes(void) {
         @{ @"id": @"blossom", @"name": @"Blossom", @"builtIn": @YES,
            @"values": @{ @"appearance": @"light", @"trueBlack": @NO, @"keyboard": @"light", @"appIcon": @"", @"appFont": @"", @"chatTheme": @"rose" },
            @"preview": @[@"#FDE6EC", @"#FBD0DC", @"#FFFFFF", @"#F2557C"] }, // card, panel, incoming bubble, accent
+        // Fonts ship with iOS; the chat pattern shows once it's downloaded (Chat Themes › Backgrounds).
+        @{ @"id": @"starry", @"name": @"Starry Night", @"builtIn": @YES,
+           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"keyboard": @"dark", @"appIcon": @"", @"appFont": @"Avenir Next", @"chatTheme": @"stars" },
+           @"preview": @[@"#0B1020", @"#151B33", @"#1F2747", @"#7C9CFF"] },
+        @{ @"id": @"ocean", @"name": @"Ocean", @"builtIn": @YES,
+           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"keyboard": @"dark", @"appIcon": @"", @"appFont": @"Futura", @"chatTheme": @"waves" },
+           @"preview": @[@"#0E3A4F", @"#12475F", @"#1A5A75", @"#4FD1C5"] },
+        @{ @"id": @"garden", @"name": @"Garden", @"builtIn": @YES,
+           @"values": @{ @"appearance": @"dark", @"trueBlack": @NO, @"keyboard": @"dark", @"appIcon": @"", @"appFont": @"Georgia", @"chatTheme": @"leaves" },
+           @"preview": @[@"#14261C", @"#1B3326", @"#244232", @"#7BD389"] },
+        @{ @"id": @"doodles", @"name": @"Doodles", @"builtIn": @YES,
+           @"values": @{ @"appearance": @"light", @"trueBlack": @NO, @"keyboard": @"light", @"appIcon": @"", @"appFont": @"Chalkboard SE", @"chatTheme": @"doodles" },
+           @"preview": @[@"#FAF7F0", @"#F0EADC", @"#FFFFFF", @"#8A6D3B"] },
     ];
 }
 
@@ -431,7 +498,34 @@ static NSArray<NSDictionary *> *IGTChatThemesPage(void) {
         @{ @"key": @"chatThemeBackground", @"title": @"Custom Background", @"default": @"#101828", @"color": @YES },
         @{ @"key": @"chatThemeAccent", @"title": @"Custom Bubbles and Accent", @"default": @"#8B5CF6", @"color": @YES },
     ];
-    return @[ @{ @"footer": @"Applies to every chat you open next, in all your themes.", @"items": items } ];
+    NSMutableArray *patterns = [NSMutableArray array];
+    for (NSArray<NSString *> *p in IGTChatPatterns()) {
+        NSString *name = p[0], *title = p[1];
+        __block BOOL busy = NO;
+        [patterns addObject:@{ @"title": title, @"icon": @"square.grid.3x3",
+            @"detail": [^{ return busy ? @"Downloading…" : IGTChatPattern(name) ? @"Delete" : @"Download"; } copy],
+            @"action": [^(UINavigationController *nav) {
+                if (busy) return;
+                if (IGTChatPattern(name)) {
+                    IGTConfirm([NSString stringWithFormat:@"Delete the %@ background?", title], @"Delete", ^{
+                        [NSFileManager.defaultManager removeItemAtURL:IGTChatPatternFile(name) error:nil];
+                        [IGTChatPatternCache() removeObjectForKey:name];
+                        IGTRefresh(nav);
+                    });
+                    return;
+                }
+                busy = YES;
+                IGTRefresh(nav);
+                IGTDownloadChatPattern(name, ^(BOOL ok) {
+                    busy = NO;
+                    if (!ok) IGTToast(@"Download failed");
+                    IGTRefresh(nav);
+                });
+            } copy] }];
+    }
+    return @[ @{ @"footer": @"Applies to every chat you open next, in all your themes.", @"items": items },
+              @{ @"title": @"Backgrounds", @"items": patterns,
+                 @"footer": @"Starry Night, Ocean Waves, Garden and Doodles show their pattern once you download it here. Nothing downloads unless you tap Download." } ];
 }
 
 static NSArray<NSDictionary *> *IGTFontsPage(void) {

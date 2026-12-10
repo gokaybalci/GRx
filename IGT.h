@@ -63,7 +63,7 @@ NSArray<NSDictionary *> *IGTAccountPage(void); // GRx account: log in, save/rest
 NSString *IGTAccountName(void);                // logged-in GRx username, or nil
 void IGTAccountSaveFollows(void);              // backs up the follower scans to the GRx account, if logged in
 
-// Selected chat theme as @{background, accent} UIColors, or nil for Instagram's own.
+// Selected chat theme as @{background, accent} UIColors (+ pattern: UIImage once downloaded), or nil for Instagram's own.
 NSDictionary *IGTChatThemeColors(void);
 extern NSString *const IGTSettingsChangedNotification;
 

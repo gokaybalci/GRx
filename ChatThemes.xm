@@ -137,6 +137,15 @@ static void IGTPaintChat(UIViewController *vc) {
     paint.frame = list.superview.bounds;
     paint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     paint.backgroundColor = colors[@"background"];
+    // The pattern is a tiled layer over the color (its marks are see-through), only when one was downloaded.
+    UIView *tiles = paint.subviews.firstObject;
+    if (!tiles) {
+        tiles = [[UIView alloc] initWithFrame:paint.bounds];
+        tiles.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [paint addSubview:tiles];
+    }
+    UIImage *pattern = colors[@"pattern"];
+    tiles.backgroundColor = pattern ? [UIColor colorWithPatternImage:pattern] : nil;
     list.backgroundColor = UIColor.clearColor;
     if ([list respondsToSelector:@selector(backgroundView)]) [(UICollectionView *)list backgroundView].hidden = YES;
     root.tintColor = colors[@"accent"];

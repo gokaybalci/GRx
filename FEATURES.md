@@ -76,7 +76,9 @@ Features grouped by area.
 - ➕ Action button on chat media; download voice messages; send audio files as voice messages; send files; longer voice recordings
 - ➕ GIF message actions
 - ➕ Notes: copy text, download or expand note video and audio, like and reaction confirmations, custom note colors and themes
-- ✅ Chat themes: 6 presets + custom background/accent colors (`chatTheme`)
+- ✅ Chat themes: 11 presets + custom background/accent colors (`chatTheme`)
+- ✅ Chat backgrounds: 4 patterns (stars, waves, leaves, doodles) you download from the GRx server when you want them
+- ✅ Themes: Starry Night, Ocean, Garden and Doodles, each with its own colors, chat background and font
 - ➕ Chat themes: bubble colors, gradients, background images, import/export
 - ➕ Chat filters; accurate last-active date; block swipe-up into disappearing mode
 - ➕ Instants: action button, upload from gallery, disable Instants, confirmations, mark seen manually
