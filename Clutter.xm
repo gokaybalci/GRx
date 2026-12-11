@@ -140,7 +140,9 @@ static NSSet *IGTInboxIntroKeys(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         keys = [NSSet setWithObjects:@"friends_map_awareness_dialog_seen_key",
-                @"kIGQuickSnapWalkthroughNuxDirectDialogSeenKey", @"msh_quicksnap_consumption_nux_seen", nil];
+                @"kIGQuickSnapWalkthroughNuxDirectDialogSeenKey", @"msh_quicksnap_consumption_nux_seen",
+                // "Never miss an update with channels" on joining a channel; names read from 458, values unverified on device
+                @"kIGDirectHasSeenBroadcastChatJoinNUX", @"kIGDirectHasSeenSubscriberSocialChannelJoinNUX", nil];
     });
     return keys;
 }
