@@ -5,14 +5,13 @@
 @interface IGProfileAvatarView : UIView @end
 @interface IGActivityFeedViewController : UIViewController @end
 @interface IGProfileNavigationHeaderView : UIView @end
-@interface IGCommentCell : UIView @end
 @interface IGFollowListCollectionCell : UICollectionViewCell
 - (id)user;
 @end
 @interface IGBaseUser : NSObject @end
 @interface IGProfileViewController : UIViewController @end
 
-static char kAvatarGestureKey, kCommentGestureKey;
+static char kAvatarGestureKey;
 static const NSInteger kProfileButtonTag = 0x16C3;
 
 #pragma mark - GRx pill on your own profile
@@ -333,27 +332,33 @@ static void IGTLayoutProfilePill(UIView *header) {
 %end
 %end
 
-#pragma mark - Copy comments (long-press)
+#pragma mark - Copy comments (long-press menu)
+
+// Instagram's own hold-a-comment menu (Share / Block / Report) is built here; add a Copy action to it, like RyukGram and
+// Sparkle do. The pressed comment sits in the controller's _longPressedComment ivar once the original has built the menu.
+@interface IGTCommentThread : UIViewController @end
 
 %group CopyComments
-%hook IGCommentCell
-- (void)layoutSubviews {
-    %orig;
-    UIView *cell = (UIView *)self;
-    if (objc_getAssociatedObject(cell, &kCommentGestureKey)) return;
-    __weak UIView *weakCell = cell;
-    IGTBlockTarget *target = [IGTBlockTarget new];
-    target.block = ^(UILongPressGestureRecognizer *g) {
-        if (g.state != UIGestureRecognizerStateBegan || !IGTFlag(@"copyComments") || !weakCell) return;
-        NSString *text = IGTLongestText(weakCell);
-        if (!text.length) return;
-        UIPasteboard.generalPasteboard.string = text;
-        IGTToast(@"Comment copied");
-    };
-    UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
-    press.minimumPressDuration = 0.35; // fires before Instagram's own long-press (0.5 s), which then doesn't start
-    [cell addGestureRecognizer:press];
-    objc_setAssociatedObject(cell, &kCommentGestureKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+%hook IGTCommentThread
+- (id)collectionView:(id)cv contextMenuConfigurationForItemAtIndexPath:(id)path point:(CGPoint)point {
+    UIContextMenuConfiguration *config = %orig;
+    if (!config || !IGTFlag(@"copyComments")) return config;
+    id text = IGTSafeValue(IGTIvar(self, "_longPressedComment"), @"text");
+    if (![text isKindOfClass:NSString.class] || ![text length]) return config;
+    @try {
+        UIContextMenuActionProvider original = [config valueForKey:@"actionProvider"];
+        UIContextMenuActionProvider wrapped = ^UIMenu *(NSArray<UIMenuElement *> *suggested) {
+            UIMenu *menu = original ? original(suggested) : [UIMenu menuWithChildren:suggested ?: @[]];
+            UIAction *copy = [UIAction actionWithTitle:@"Copy Comment" image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil
+                                               handler:^(UIAction *a) {
+                UIPasteboard.generalPasteboard.string = text;
+                IGTToast(@"Comment copied");
+            }];
+            return [menu menuByReplacingChildren:[@[copy] arrayByAddingObjectsFromArray:menu.children]];
+        };
+        [config setValue:wrapped forKey:@"actionProvider"];
+    } @catch (NSException *e) { IGTLog(@"copy comment menu: %@", e.reason); }
+    return config;
 }
 %end
 %end
@@ -371,6 +376,43 @@ static NSString *IGTStringValue(id o, NSString *key) {
     }
 }
 
+// "suggested thread for you by …" is the row text of Threads suggestions in the Activity tab (English only).
+static NSArray *IGTThreadsMarks(void) {
+    return @[@"barcelona://", @"barcelona_", @"threads.net", @"threads.com", @"text_post_app", @"fbthreads://", @"suggested thread"];
+}
+
+// The description can leave the link out, so walk the ivars (strings, URLs, collections, nested models) too.
+static BOOL IGTIvarsMentionThreads(id o, int depth) {
+    if (!o || depth > 3) return NO;
+    if ([o isKindOfClass:NSString.class] || [o isKindOfClass:NSURL.class]) {
+        NSString *v = [([o isKindOfClass:NSURL.class] ? [o absoluteString] : (NSString *)o) lowercaseString];
+        for (NSString *mark in IGTThreadsMarks())
+            if ([v containsString:mark]) return YES;
+        return NO;
+    }
+    if ([o isKindOfClass:NSArray.class] || [o isKindOfClass:NSSet.class]) {
+        for (id e in o) if (IGTIvarsMentionThreads(e, depth + 1)) return YES;
+        return NO;
+    }
+    if ([o isKindOfClass:NSDictionary.class]) {
+        for (id e in [o allValues]) if (IGTIvarsMentionThreads(e, depth + 1)) return YES;
+        return NO;
+    }
+    if (![NSStringFromClass([o class]) hasPrefix:@"IG"] && ![NSStringFromClass([o class]) containsString:@"Notif"]) return NO;
+    for (Class c = [o class]; c && c != NSObject.class; c = class_getSuperclass(c)) {
+        unsigned n = 0;
+        Ivar *ivars = class_copyIvarList(c, &n);
+        for (unsigned i = 0; i < n; i++) {
+            const char *t = ivar_getTypeEncoding(ivars[i]);
+            if (!t || t[0] != '@') continue;
+            id v = object_getIvar(o, ivars[i]);
+            if (v != o && IGTIvarsMentionThreads(v, depth + 1)) { free(ivars); return YES; }
+        }
+        free(ivars);
+    }
+    return NO;
+}
+
 // Threads is "Barcelona" (BCN) inside Meta's code; notification names look like "barcelona_activity".
 static BOOL IGTIsThreadsItem(id o) {
     NSString *cls = NSStringFromClass([o class]);
@@ -382,9 +424,9 @@ static BOOL IGTIsThreadsItem(id o) {
     }
     // 458: the Threads link sits in the story's args model, which has no ObjC getters; its description has it
     NSString *desc = [o description].lowercaseString;
-    for (NSString *mark in @[@"barcelona://", @"barcelona_", @"threads.net", @"threads.com", @"text_post_app"])
+    for (NSString *mark in IGTThreadsMarks())
         if ([desc containsString:mark]) return YES;
-    return NO;
+    return IGTIvarsMentionThreads(o, 0);
 }
 
 %group Activity
@@ -568,9 +610,9 @@ static NSNumber *IGTSpoofedCount(id user, NSString *key) {
     Class header = objc_getClass("_TtC24IGProfileNavigationSwift29IGProfileNavigationHeaderView");
     if (IGTCanHook(header, @selector(layoutSubviews), @"profile GRx pill"))
         %init(ProfilePill, IGProfileNavigationHeaderView = header);
-    Class comment = objc_getClass("_TtC14IGCommentCells13IGCommentCell");
-    if (IGTCanHook(comment, @selector(layoutSubviews), @"copy comments"))
-        %init(CopyComments, IGCommentCell = comment);
+    Class thread = objc_getClass("IGCommentThreadViewController");
+    if (IGTCanHook(thread, @selector(collectionView:contextMenuConfigurationForItemAtIndexPath:point:), @"copy comments"))
+        %init(CopyComments, IGTCommentThread = thread);
     if (IGTCanHook(objc_getClass("IGProfileAvatarView"), @selector(layoutSubviews), @"profile photo zoom"))
         %init(Avatar);
     Class followCell = objc_getClass("IGFollowListCollectionCell");
