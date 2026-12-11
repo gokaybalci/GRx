@@ -95,6 +95,7 @@ NSString *IGTLongestText(UIView *root);
 // Object ivar by name, or nil if missing or not an object.
 id IGTIvar(id obj, const char *name);
 id IGTSafeValue(id obj, NSString *key); // KVC that returns nil instead of throwing
+void IGTPlacePillAboveUFI(UIView *ufi, UIButton *pill, CGFloat gap);
 id IGTObjGetter(id obj, SEL sel);       // calls a getter only if it returns an object
 void IGTPlayVideo(NSURL *url);          // system full-screen player
 UIColor *IGTRGB(uint32_t hex);          // 0xRRGGBB

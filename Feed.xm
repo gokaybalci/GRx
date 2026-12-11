@@ -327,8 +327,13 @@ static char kHoldExpandKey;
     button.hidden = NO;
     // Video: centered just above Instagram's mute pill, wherever it sits (full-bleed reels draw their header over the top-left).
     // Photos, carousels, or no mute pill found: top-left (top-right holds the carousel counter).
-    UIView *mute = IGTIsFeedVideo(cell) ? IGTFindMuteIndicator(self.contentView) : nil;
+    BOOL video = IGTIsFeedVideo(cell);
+    UIView *mute = video ? IGTFindMuteIndicator(self.contentView) : nil;
     CGRect frame = CGRectMake(6, 6, 36, 36);
+    if (video && !mute) { // mute pill not attached yet: bottom-right, where it usually sits, never over the top-left avatar
+        CGRect bounds = self.contentView.bounds;
+        frame.origin = CGPointMake(CGRectGetMaxX(bounds) - 12 - 36, CGRectGetMaxY(bounds) - 12 - 28 - 6 - 36); // shortcut: assumes a ~28pt mute pill 12pt from the corner
+    }
     if (mute) {
         CGRect m = [mute.superview convertRect:mute.frame toView:self.contentView], bounds = self.contentView.bounds;
         frame.origin.x = MIN(MAX(CGRectGetMidX(m) - 18, 0), CGRectGetMaxX(bounds) - 36);
@@ -394,6 +399,9 @@ static void IGTUpdateReelPill(UIView *ufi) {
 %hook IGSundialViewerVerticalUFI
 - (void)setAlpha:(CGFloat)alpha { %orig; IGTUpdateReelPill((UIView *)self); }
 - (void)setHidden:(BOOL)hidden { %orig; IGTUpdateReelPill((UIView *)self); }
+// Instagram moves the column without a layout pass (e.g. when the "Not interested" bar shows or goes).
+- (void)setFrame:(CGRect)frame { %orig; IGTPlacePillAboveUFI((UIView *)self, objc_getAssociatedObject(self, &kReelGestureKey), 6); }
+- (void)setCenter:(CGPoint)center { %orig; IGTPlacePillAboveUFI((UIView *)self, objc_getAssociatedObject(self, &kReelGestureKey), 6); }
 
 - (void)configureWithMedia:(id)media interactionCountVisibilityHelper:(id)helper {
     %orig;
@@ -423,7 +431,7 @@ static void IGTUpdateReelPill(UIView *ufi) {
     }
     if (pill.superview != container) [container addSubview:pill];
     IGTUpdateReelPill(ufi);
-    pill.center = CGPointMake(CGRectGetMidX(ufi.frame), CGRectGetMinY(ufi.frame) - pill.bounds.size.height / 2 - 6);
+    IGTPlacePillAboveUFI(ufi, pill, 6);
     [container bringSubviewToFront:pill];
 }
 %end

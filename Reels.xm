@@ -226,6 +226,8 @@ static void IGTHideCounts(UIView *v) {
 %hook IGSundialViewerVerticalUFI
 - (void)setAlpha:(CGFloat)alpha { %orig; IGTUpdateActionButton((UIView *)self); }
 - (void)setHidden:(BOOL)hidden { %orig; IGTUpdateActionButton((UIView *)self); }
+- (void)setFrame:(CGRect)frame { %orig; IGTPlacePillAboveUFI((UIView *)self, objc_getAssociatedObject(self, &kActionButtonKey), 4); }
+- (void)setCenter:(CGPoint)center { %orig; IGTPlacePillAboveUFI((UIView *)self, objc_getAssociatedObject(self, &kActionButtonKey), 4); }
 
 - (void)configureWithMedia:(id)media interactionCountVisibilityHelper:(id)helper {
     %orig;
@@ -266,7 +268,7 @@ static void IGTHideCounts(UIView *v) {
     if (b.superview != container) [container addSubview:b];
     IGTUpdateActionButton(ufi);
     b.menu = IGTExtrasMenu(ufi);
-    b.center = CGPointMake(CGRectGetMidX(ufi.frame), CGRectGetMinY(ufi.frame) - b.bounds.size.height / 2 - 4);
+    IGTPlacePillAboveUFI(ufi, b, 4);
     [container bringSubviewToFront:b];
 }
 %end

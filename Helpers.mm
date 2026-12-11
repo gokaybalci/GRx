@@ -297,6 +297,23 @@ id IGTSafeValue(id obj, NSString *key) {
 }
 
 // Object-returning getter, only when the method really returns an object (nil otherwise, never a crash).
+// Centers a pill just above the topmost visible like/comment/repost/share button of a reel UFI,
+// so it follows the column when Instagram moves it (e.g. the "Not interested" bar).
+void IGTPlacePillAboveUFI(UIView *ufi, UIButton *pill, CGFloat gap) {
+    UIView *container = ufi.superview;
+    if (!container || !pill) return;
+    CGFloat top = CGRectGetMinY(ufi.frame);
+    BOOL found = NO;
+    for (NSString *name in @[@"likeButton", @"commentButton", @"repostButton", @"sendButton"]) {
+        UIView *b = IGTObjGetter(ufi, NSSelectorFromString(name));
+        if (![b isKindOfClass:UIView.class] || b.hidden || !b.window) continue;
+        CGFloat y = CGRectGetMinY([container convertRect:b.bounds fromView:b]);
+        if (!found || y < top) top = y;
+        found = YES;
+    }
+    pill.center = CGPointMake(CGRectGetMidX(ufi.frame), top - pill.bounds.size.height / 2 - gap);
+}
+
 id IGTObjGetter(id o, SEL sel) {
     if (![o respondsToSelector:sel] || [o methodSignatureForSelector:sel].methodReturnType[0] != '@') return nil;
     return ((id (*)(id, SEL))objc_msgSend)(o, sel);
