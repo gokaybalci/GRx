@@ -21,6 +21,8 @@ static NSArray<NSDictionary *> *IGTVideoVersions(id video) {
     return out;
 }
 
+static NSURL *IGTBestCandidate(NSDictionary *item);
+
 static NSArray *IGTItems(id<IGTMediaLike> media) {
     id items = [media respondsToSelector:@selector(items)] ? media.items : nil;
     return ([items isKindOfClass:NSArray.class] && [items count]) ? items : @[media];
@@ -59,6 +61,8 @@ static NSArray<NSDictionary *> *IGTMediaURLs(id<IGTMediaLike> media) {
         }
         id photo = !u && [m respondsToSelector:@selector(photo)] ? m.photo : nil;
         if (photo && [photo respondsToSelector:@selector(imageURLForWidth:)]) u = IGTAsURL([photo imageURLForWidth:photoWidth]);
+        // 458: imageURLForWidth: can come back empty; the media's raw field cache still holds image_versions2 (RyukGram reads it too).
+        if (!u && !isVideo) u = IGTBestCandidate(IGTSafeValue(m, @"fieldCache"));
         if (!u) continue;
         NSString *key = [IGTMediaPk(m) componentsSeparatedByString:@"_"].firstObject ?: u.lastPathComponent;
         [out addObject:@{ @"url": u, @"video": @(isVideo), @"index": @(i), @"key": key }];
