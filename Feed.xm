@@ -325,17 +325,13 @@ static char kHoldExpandKey;
     }
     button.showsMenuAsPrimaryAction = [IGTString(@"actionButtonTap") isEqualToString:@"menu"] && !IGTIsFeedVideo(cell);
     button.hidden = NO;
-    // Video: centered just above Instagram's mute pill, wherever it sits (full-bleed reels draw their header over the top-left).
-    // Photos, carousels, or no mute pill found: top-left (top-right holds the carousel counter).
-    BOOL video = IGTIsFeedVideo(cell);
-    UIView *mute = video ? IGTFindMuteIndicator(self.contentView) : nil;
-    CGRect frame = CGRectMake(6, 6, 36, 36);
-    if (video && !mute) { // mute pill not attached yet: bottom-right, where it usually sits, never over the top-left avatar
-        CGRect bounds = self.contentView.bounds;
-        frame.origin = CGPointMake(CGRectGetMaxX(bounds) - 12 - 36, CGRectGetMaxY(bounds) - 12 - 28 - 6 - 36); // shortcut: assumes a ~28pt mute pill 12pt from the corner
-    }
-    if (mute) {
-        CGRect m = [mute.superview convertRect:mute.frame toView:self.contentView], bounds = self.contentView.bounds;
+    // Every post type sits bottom-right: 458 draws the header over photos and videos alike (full-bleed), so the
+    // top-left is the avatar. Centered just above Instagram's mute pill when one shows in this cell, else where it would sit.
+    CGRect bounds = self.contentView.bounds;
+    CGRect frame = CGRectMake(CGRectGetMaxX(bounds) - 12 - 36, CGRectGetMaxY(bounds) - 12 - 28 - 6 - 36, 36, 36); // shortcut: assumes a ~28pt mute pill 12pt from the corner
+    UIView *mute = IGTFindMuteIndicator(self.contentView);
+    CGRect m = mute ? [mute.superview convertRect:mute.frame toView:self.contentView] : CGRectZero;
+    if (!CGRectIsEmpty(m) && CGRectContainsRect(bounds, m)) { // skips a carousel page's pill that is off screen
         frame.origin.x = MIN(MAX(CGRectGetMidX(m) - 18, 0), CGRectGetMaxX(bounds) - 36);
         frame.origin.y = MAX(CGRectGetMinY(m) - 6 - 36, 0);
     }
