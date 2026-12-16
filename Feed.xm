@@ -37,7 +37,14 @@ static BOOL IGTIsSponsored(id o) {
 }
 
 // The suggested-accounts carousel (IGHScrollAYMFModel) is also used for "friends on Facebook"; its type fields say so.
+// 458 also sends a "Facebook · People you follow on Instagram" carousel as a Bloks unit with a "fifu_…" netego type
+// (RyukGram drops IGBloksFeedUnitModel with netegoStringType "fifu_netego" the same way).
 static BOOL IGTIsFacebookUnit(id o) {
+    Class bloks = objc_getClass("IGBloksFeedUnitModel");
+    if (bloks && [o isKindOfClass:bloks]) {
+        id type = IGTObjGetter(o, @selector(netegoStringType));
+        return [type isKindOfClass:NSString.class] && [type hasPrefix:@"fifu"];
+    }
     if (!IGTNameHas(o, @"AYMF")) return NO;
     for (NSString *key in @[@"netegoType", @"rankingAlgorithm", @"icon", @"title"]) {
         id v = nil;
