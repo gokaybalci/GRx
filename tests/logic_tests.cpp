@@ -16,6 +16,12 @@ int main() {
     CHECK(IGTIsDayHour(23, 18, 6));  // day wraps midnight
     CHECK(IGTIsDayHour(2, 18, 6));
     CHECK(!IGTIsDayHour(12, 18, 6));
+    bool w[] = {true, true, false, true};
+    auto watched = [&](unsigned long i) { return w[i]; };
+    CHECK(IGTFirstUnwatched(0, 4, watched) == 2); // A, B watched: opens at C
+    CHECK(IGTFirstUnwatched(2, 4, watched) == 2); // Instagram's pick not watched: unchanged
+    CHECK(IGTFirstUnwatched(3, 4, watched) == 3); // all watched from there: unchanged
+    CHECK(IGTFirstUnwatched(0, 2, watched) == 0);
     printf(failed ? "%d failed\n" : "all passed\n", failed);
     return failed != 0;
 }

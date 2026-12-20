@@ -1,9 +1,11 @@
 // Privacy page hooks: your own story and DM seen signals, typing, in-app banners, copied links.
 #import "IGT.h"
 #import <objc/message.h>
+#import "Logic.h"
 
 @interface IGMainStoryTrayDataSource : NSObject @end
 @interface IGStoryTrayViewModel : NSObject @end
+@interface IGStoryViewerViewModel : NSObject @end
 @interface IGStoryViewerItemSeenReporter : NSObject
 - (void)reportSeenItem:(id)item sectionController:(id)sectionController;
 @end
@@ -163,11 +165,16 @@ static BOOL IGTHoldStorySeen(id media) {
 %end
 %end
 
-// The reel's newest story id, read like Regram's isReelSeen hook: sortedItems.lastObject → ivar _mediaItem_mediaItem → mediaId.
+// A story item's media id: IGStoryMediaItem keeps its IGMedia in ivar _mediaItem_mediaItem (Regram's exact path).
+static NSString *IGTStoryItemMediaId(id item) {
+    id media = [item isKindOfClass:objc_getClass("IGMedia")] ? item : IGTIvar(item, "_mediaItem_mediaItem");
+    return IGTText(IGTGet(media, @selector(mediaId)));
+}
+
+// The reel's newest story id, read like Regram's isReelSeen hook: sortedItems.lastObject.
 static NSString *IGTTrayLastMediaId(id trayItem) {
     id items = IGTGet(trayItem, @selector(sortedItems));
-    id last = [items isKindOfClass:NSArray.class] ? [items lastObject] : nil;
-    return IGTText(IGTGet(IGTIvar(last, "_mediaItem_mediaItem"), @selector(mediaId)));
+    return IGTStoryItemMediaId([items isKindOfClass:NSArray.class] ? [items lastObject] : nil);
 }
 
 // Whether this tray reel's newest story was watched with its seen held back.
@@ -200,6 +207,40 @@ static BOOL IGTTrayReelWatched(id trayItem) {
     static NSUInteger lastWatched = NSNotFound;
     if (watched != lastWatched) { lastWatched = watched; IGTLog(@"story tray: %lu watched shown as seen, %lu saved", (unsigned long)watched, (unsigned long)IGTWatchedMedia().count); }
     return sorted;
+}
+%end
+%end
+
+// Held-back stories still look unseen to Instagram, so it opens the reel at the oldest one again. From the story it
+// picked, skip the ones watched here and stop at the first one not watched; all watched opens as Instagram chose.
+// User reels only: highlights ("highlight:…") and the archive open where you tapped. Nothing is sent to Instagram.
+static id IGTFirstUnwatchedItem(NSString *reelPK, NSArray *items, id start, BOOL isArchive) {
+    if (!start || isArchive || !IGTFlag(@"noStorySeen") || !IGTWatchedMedia().count || ![items isKindOfClass:NSArray.class]
+        || ![reelPK isKindOfClass:NSString.class] || [reelPK containsString:@":"]) return start;
+    NSUInteger from = [items indexOfObject:start];
+    if (from == NSNotFound) return start;
+    NSUInteger i = IGTFirstUnwatched(from, items.count, [&](unsigned long k) {
+        NSString *mediaId = IGTStoryItemMediaId(items[k]);
+        return mediaId && IGTWatchedMedia()[mediaId] != nil;
+    });
+    if (i == from) return start;
+    IGTLog(@"story start: skipped %lu watched", (unsigned long)(i - from));
+    return items[i];
+}
+
+// The init sets _startingIndex to [items indexOfObject:startingItem]; Regram hooks this same init.
+%group StoryStart
+%hook IGStoryViewerViewModel
+- (id)initWithReelPK:(NSString *)reelPK type:(long long)type owner:(id)owner replyConfig:(id)replyConfig items:(NSArray *)items
+        startingItem:(id)startingItem openViewerListAtLaunch:(BOOL)openViewers itemFilterTimestamp:(id)filterDate
+        unseenMediaIds:(id)unseenIds sourceToken:(id)sourceToken context:(id)context broadcasts:(id)broadcasts
+        startingBroadcast:(id)startingBroadcast fetchable:(BOOL)fetchable isArchive:(BOOL)isArchive expiredMediaIDs:(id)expired
+        currentUser:(id)currentUser reelTitle:(id)reelTitle reelCoverModel:(id)cover multiAuthorItems:(id)multiAuthor
+        unitItemType:(unsigned long long)unitType shouldOpenHypeCommentsSheetAtLaunch:(BOOL)openHype storyDetails:(id)storyDetails
+        adsDetails:(id)adsDetails userPKsToExcludeFromChaining:(id)excluded {
+    return %orig(reelPK, type, owner, replyConfig, items, IGTFirstUnwatchedItem(reelPK, items, startingItem, isArchive), openViewers,
+                 filterDate, unseenIds, sourceToken, context, broadcasts, startingBroadcast, fetchable, isArchive, expired, currentUser,
+                 reelTitle, cover, multiAuthor, unitType, openHype, storyDetails, adsDetails, excluded);
 }
 %end
 %end
@@ -365,6 +406,8 @@ static NSString *IGTCleanLink(NSString *text) {
     Class tray = objc_getClass("_TtC25IGMainStoryTrayDataSource25IGMainStoryTrayDataSource");
     if (IGTCanHook(tray, @selector(allItemsForTrayUsingCachedValue:), @"story tray order")
         && IGTCanHook(objc_getClass("IGStoryTrayViewModel"), @selector(isReelSeen), @"story tray order")) %init(StoryTray, IGMainStoryTrayDataSource = tray, IGStoryTrayViewModel = objc_getClass("IGStoryTrayViewModel"));
+    if (IGTCanHook(objc_getClass("IGStoryViewerViewModel"), @selector(initWithReelPK:type:owner:replyConfig:items:startingItem:openViewerListAtLaunch:itemFilterTimestamp:unseenMediaIds:sourceToken:context:broadcasts:startingBroadcast:fetchable:isArchive:expiredMediaIDs:currentUser:reelTitle:reelCoverModel:multiAuthorItems:unitItemType:shouldOpenHypeCommentsSheetAtLaunch:storyDetails:adsDetails:userPKsToExcludeFromChaining:), @"story start"))
+        %init(StoryStart);
     Class reply = objc_getClass("_TtC31IGStoryViewerMessageSendService31IGStoryViewerMessageSendService");
     if (IGTCanHook(reply, @selector(sendMessageWithText:quickReaction:giphyModel:suggestedGiphy:storeSticker:sendAttributionEntryPoint:), @"story reply seen")
         && IGTCanHook(reply, @selector(sendVoiceMessageWithUrl:waveform:duration:aiVoiceEffectApplied:), @"story reply seen"))

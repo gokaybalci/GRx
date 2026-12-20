@@ -39,7 +39,8 @@ NSArray<NSDictionary *> *IGTPrivacyPage(void) {
                          "The eye button in the story viewer marks the story you're on as seen.\n\n"
                          "Liking or replying can mark it seen for you, and stories from accounts in Always Mark Seen For… "
                          "are marked seen as usual.\n\n"
-                         "Watched stories move to the end of the tray and keep their ring until you mark them seen." },
+                         "Watched stories show as seen and move to the end of the tray, on this phone only. "
+                         "Opening someone's stories starts at the first one you haven't watched." },
         ] },
         @{ @"title": @"Messages", @"items": @[
             @{ @"key": @"dmSeenMode", @"title": @"Mark Messages Seen Myself", @"default": @"all", @"choices": dmModes },

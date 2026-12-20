@@ -13,3 +13,9 @@ inline bool IGTThresholdFails(long long n, const char *rule) {
 inline bool IGTIsDayHour(int h, int day, int night) {
     return day < night ? (h >= day && h < night) : (h >= day || h < night);
 }
+
+// Story start: the first index from `from` whose story wasn't watched(i); `from` when every one from there was.
+template <class Watched> unsigned long IGTFirstUnwatched(unsigned long from, unsigned long count, Watched watched) {
+    for (unsigned long i = from; i < count; i++) if (!watched(i)) return i;
+    return from;
+}
