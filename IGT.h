@@ -97,7 +97,9 @@ id IGTIvar(id obj, const char *name);
 id IGTSafeValue(id obj, NSString *key); // KVC that returns nil instead of throwing
 void IGTPlacePillAboveUFI(UIView *ufi, UIButton *pill, CGFloat gap);
 id IGTObjGetter(id obj, SEL sel);       // calls a getter only if it returns an object
-void IGTPlayVideo(NSURL *url);          // system full-screen player
+// System full-screen player, its speed menu goes up to 4×. `closed` (may be nil) runs once it's gone.
+void IGTPlayVideo(NSURL *url, void (^closed)(void));
+BOOL IGTIsSystemPlayer(id player);      // the AVPlayer IGTPlayVideo made: Video Speed leaves it to that menu
 UIColor *IGTRGB(uint32_t hex);          // 0xRRGGBB
 
 // Retains a block as a gesture/control target.

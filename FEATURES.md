@@ -8,7 +8,7 @@ Features grouped by area.
 - ✅ Repost confirmation (`confirmReposts`)
 - ✅ Download button on posts: photos, video, every carousel item (`downloadButton`)
 - ➕ Full action menu: repost, expand, copy caption, show post date
-- ➕ Hold media to view full screen
+- ✅ Hold a video to open it in the system player (feed video paused meanwhile), its speed menu adds 4× (`holdToExpand`, on by default)
 - ✅ Long-press a comment to copy it (`copyComments`)
 - ➕ GIF comment actions (open, copy link or title, save); image comment actions (save, share)
 - ➕ Post any Giphy GIF as a comment; stop the "Create Avatar" pop-up on GIF tap

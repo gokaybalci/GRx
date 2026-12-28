@@ -7,8 +7,6 @@ NSArray<NSDictionary *> *IGTMessagesPage(void) {
             @{ @"key": @"keepUnsent", @"title": @"Keep Unsent Messages", @"default": @YES },
             @{ @"key": @"keepMineToo", @"title": @"Keep Mine Too", @"default": @YES,
                @"subtitle": @"Also keep messages you unsend yourself. When off, unsending your own message removes it from the chat as usual." },
-            @{ @"key": @"askBeforeInboxRefresh", @"title": @"Ask Before Refreshing Inbox", @"default": @YES,
-               @"subtitle": @"Pulling down to refresh the chats list removes kept messages." },
             @{ @"key": @"alertUnsent", @"title": @"Alert When a Message Is Unsent", @"default": @NO },
             @{ @"key": @"unsentLog", @"title": @"Keep a Log", @"default": @NO },
             @{ @"title": @"Unsent Messages Log", @"action": [^(UINavigationController *nav) { IGTOpenUnsentLog(nav); } copy] },

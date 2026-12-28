@@ -1,4 +1,4 @@
-// Messages page: keep unsent messages (with alerts and a log), ask before refreshing the inbox,
+// Messages page: keep unsent messages (with alerts and a log),
 // Quick Controls (a per-chat panel from the + menu or a floating button), hold a note to copy it,
 // and turning off swipe-up into disappearing messages.
 #import "IGT.h"
@@ -122,33 +122,6 @@ markSeenDisappearingMessages:(id)seenDisappearing refetchItem:(id)refetch {
             if ([serverId isKindOfClass:NSString.class]) { if (gMyUnsends.count > 2000) [gMyUnsends removeAllObjects]; [gMyUnsends addObject:serverId]; }
         }
     return %orig;
-}
-%end
-%end
-
-#pragma mark - Ask before refreshing the inbox
-
-static UIView *IGTFindRefreshControl(UIView *root) {
-    if ([root respondsToSelector:@selector(finishLoading)] && [NSStringFromClass(root.class) containsString:@"RefreshControl"]) return root;
-    for (UIView *v in root.subviews) {
-        UIView *found = IGTFindRefreshControl(v);
-        if (found) return found;
-    }
-    return nil;
-}
-
-%group InboxRefresh
-%hook IGDirectInboxViewController
-- (void)refreshDidStart {
-    if (!IGTFlag(@"keepUnsent") || !IGTFlag(@"askBeforeInboxRefresh")) { %orig; return; }
-    UIViewController *vc = (UIViewController *)self;
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Refresh your chats?"
-        message:@"Refreshing removes the unsent messages GRx kept." preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
-        [IGTFindRefreshControl(vc.view) performSelector:@selector(finishLoading)];
-    }]];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Refresh" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) { %orig; }]];
-    [vc presentViewController:alert animated:YES completion:nil];
 }
 %end
 %end
@@ -352,9 +325,6 @@ static char kNoteGestureKey;
     if (IGTCanHook(delta, matchBool, @"keep unsent") && IGTCanHook(object_getClass(matcher), match, @"keep unsent")
         && IGTCanHook(removeProc, @selector(initWithDirectRepo:networker:threadId:messageKeys:reason:dataProvider:), @"keep unsent"))
         %init(Unsent);
-
-    Class inbox = objc_getClass("_TtC27IGDirectInboxViewController27IGDirectInboxViewController");
-    if (IGTCanHook(inbox, @selector(refreshDidStart), @"ask before inbox refresh")) %init(InboxRefresh, IGDirectInboxViewController = inbox);
 
     Class thread = objc_getClass("IGDirectThreadViewController");
     Class composer = objc_getClass("_TtC16IGDirectComposer16IGDirectComposer");

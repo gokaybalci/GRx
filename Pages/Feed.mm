@@ -68,7 +68,7 @@ NSArray<NSDictionary *> *IGTFeedPage(void) {
                @"subtitle": @"Hide buttons or just their counts, and confirm before liking or reposting." },
         ] },
         @{ @"title": @"Posts", @"items": @[
-            @{ @"key": @"holdToExpand", @"title": @"Hold to View Full Screen", @"default": @NO },
+            @{ @"key": @"holdToExpand", @"title": @"Hold Videos to Open in Player", @"subtitle": @"Hold a video in the feed to watch it in the iPhone's own player, with speeds up to 4× in its menu. The video in the feed pauses until you close it.", @"default": @YES },
             @{ @"key": @"disableFeedAutoplay", @"title": @"Don't Autoplay Videos", @"default": @NO },
             @{ @"key": @"hideFullScreenHint", @"title": @"Hide Full Screen Button", @"default": @NO,
                @"subtitle": @"Hide the full screen button that pops up over reels in the feed" },

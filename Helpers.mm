@@ -1,6 +1,7 @@
 #import "IGT.h"
 #import <objc/message.h>
 #import <AVFoundation/AVFoundation.h>
+#import <AVKit/AVKit.h> // declarations only: IGTPlayVideo looks the classes up by name
 
 static const unsigned long long kMaxLogBytes = 512 * 1024;
 
@@ -319,11 +320,42 @@ id IGTObjGetter(id o, SEL sel) {
     return ((id (*)(id, SEL))objc_msgSend)(o, sel);
 }
 
+static char kSystemPlayerKey, kPlayerClosedKey;
+
+BOOL IGTIsSystemPlayer(id player) {
+    return objc_getAssociatedObject(player, &kSystemPlayerKey) != nil;
+}
+
+// Runs its block when released. Tied to the player screen, which is released once it's closed
+// (or once its picture in picture ends), whichever way it was closed.
+@interface IGTOnRelease : NSObject
+@property (nonatomic, copy) void (^block)(void);
+@end
+@implementation IGTOnRelease
+- (void)dealloc {
+    if (_block) dispatch_async(dispatch_get_main_queue(), _block);
+}
+@end
+
 // Full-screen system player. AVKit is already loaded by Instagram; looked up by name so GRx doesn't link it.
-void IGTPlayVideo(NSURL *url) {
-    UIViewController *viewer = [NSClassFromString(@"AVPlayerViewController") new];
-    if (!viewer || !url) { IGTToast(@"Can't open this video"); return; }
+void IGTPlayVideo(NSURL *url, void (^closed)(void)) {
+    AVPlayerViewController *viewer = [NSClassFromString(@"AVPlayerViewController") new];
+    if (!viewer || !url) { IGTToast(@"Can't open this video"); if (closed) closed(); return; }
+    if (closed) {
+        IGTOnRelease *watcher = [IGTOnRelease new];
+        watcher.block = closed;
+        objc_setAssociatedObject(viewer, &kPlayerClosedKey, watcher, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     AVPlayer *player = [AVPlayer playerWithURL:url];
-    [viewer setValue:player forKey:@"player"];
+    objc_setAssociatedObject(player, &kSystemPlayerKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    viewer.player = player;
+    if (@available(iOS 16.0, *)) { // the player's own speed menu: the system's speeds (up to 2×) plus 4×
+        Class speed = NSClassFromString(@"AVPlaybackSpeed");
+        NSMutableArray *speeds = [[speed systemDefaultSpeeds] mutableCopy];
+        for (NSNumber *rate in @[@2, @4])
+            if (![[speeds valueForKey:@"rate"] containsObject:rate])
+                [speeds addObject:[[speed alloc] initWithRate:rate.floatValue localizedName:[NSString stringWithFormat:@"%@×", rate]]];
+        viewer.speeds = speeds;
+    }
     [IGTTopViewController() presentViewController:viewer animated:YES completion:^{ [player play]; }];
 }

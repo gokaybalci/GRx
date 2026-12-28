@@ -15,6 +15,10 @@
 @interface IGUFIButtonBarView : UIView @end
 @interface IGUFIInteractionCountsView : UIView @end
 @interface IGVideoPlayerFullScreenHintOverlay : NSObject @end
+@interface IGVideoView : UIView // Swift _TtC11IGVideoView11IGVideoView, looked up by name
+- (void)pausePlaybackWith:(NSInteger)reason;
+- (void)startPlaybackWith:(NSInteger)reason;
+@end
 @interface IGStoryAdsResponseParser : NSObject @end
 @interface IGSundialAdsResponseParser : NSObject @end
 @interface IGAdRequestPaginationHandler : NSObject @end
@@ -203,8 +207,32 @@ static void IGTRepostPost(UIView *mediaCell) {
     ((void (*)(id, SEL, id))objc_msgSend)(ufi, tap, IGTIvar(ufi, "_ufiButtonBarView")); // goes through the repost confirmation
 }
 
+// Instagram's video views (IGVideoView) on screen under `v`; RyukGram pauses feed videos through these too.
+// Off-screen carousel pages are left out, so resuming never starts one of them.
+static void IGTOnScreenVideoViews(UIView *v, Class cls, NSMutableArray<IGVideoView *> *out) {
+    if (v.hidden || !v.window) return;
+    if ([v isKindOfClass:cls] && CGRectIntersectsRect([v convertRect:v.bounds toView:nil], v.window.bounds)) [out addObject:(IGVideoView *)v];
+    for (UIView *s in v.subviews) IGTOnScreenVideoViews(s, cls, out);
+}
+
+// The post's own video would play on under the system player: paused (reason 0, like RyukGram) until it closes.
+static void IGTPlayFeedVideo(UIView *mediaCell, NSURL *url) {
+    NSMutableArray<IGVideoView *> *paused = [NSMutableArray array];
+    Class cls = objc_getClass("_TtC11IGVideoView11IGVideoView");
+    if (cls && [cls instancesRespondToSelector:@selector(pausePlaybackWith:)] && [cls instancesRespondToSelector:@selector(startPlaybackWith:)])
+        IGTOnScreenVideoViews(mediaCell, cls, paused);
+    if (!paused.count) IGTLog(@"feed player: no IGVideoView to pause in %@", [mediaCell class]);
+    for (IGVideoView *v in paused) [v pausePlaybackWith:0];
+    // With autoplay on, the held video was playing; with it off there's no telling, so it stays paused.
+    BOOL resume = !IGTFlag(@"disableFeedAutoplay");
+    IGTPlayVideo(url, ^{
+        if (resume) for (IGVideoView *v in paused) if (v.window) [v startPlaybackWith:0];
+    });
+}
+
 // Full screen view of the carousel item on screen (the UFI's page dots say which one).
-static void IGTExpandPost(UIView *mediaCell) {
+// videoOnly: photos do nothing (holding a post); the post menu's Expand opens them too.
+static void IGTExpandPost(UIView *mediaCell, BOOL videoOnly) {
     id<IGTMediaLike> media = IGTIvar(mediaCell, "_post");
     NSArray *items = [media respondsToSelector:@selector(items)] && [media.items isKindOfClass:NSArray.class] && [media.items count] ? media.items : nil;
     id<IGTMediaLike> item = media;
@@ -217,7 +245,8 @@ static void IGTExpandPost(UIView *mediaCell) {
     id video = [item respondsToSelector:@selector(video)] ? item.video : nil;
     id url = [video respondsToSelector:@selector(videoURLForCurrentNetworkConditions)] ? [video videoURLForCurrentNetworkConditions] : nil;
     if ([url isKindOfClass:NSString.class]) url = [NSURL URLWithString:url];
-    if ([url isKindOfClass:NSURL.class]) { IGTPlayVideo(url); return; }
+    if ([url isKindOfClass:NSURL.class]) { IGTPlayFeedVideo(mediaCell, url); return; }
+    if (videoOnly) return;
     UIImage *shown = [mediaCell respondsToSelector:@selector(mediaCellCurrentlyDisplayedImage)]
         ? ((id (*)(id, SEL))objc_msgSend)(mediaCell, @selector(mediaCellCurrentlyDisplayedImage)) : nil;
     id photo = [item respondsToSelector:@selector(photo)] ? item.photo : nil;
@@ -266,7 +295,7 @@ static void IGTRunPostAction(NSString *action, UIView *cell) {
     if (!cell) return;
     if ([action isEqualToString:@"download"]) IGTDownloadMedia(IGTIvar(cell, "_post"));
     else if ([action isEqualToString:@"repost"]) IGTRepostPost(cell);
-    else if ([action isEqualToString:@"expand"]) IGTExpandPost(cell);
+    else if ([action isEqualToString:@"expand"]) IGTExpandPost(cell, NO);
     else if ([action isEqualToString:@"caption"]) IGTCopyCaption(cell);
 }
 
@@ -303,7 +332,7 @@ static char kHoldExpandKey;
         __weak UIView *weakCell = cell;
         IGTBlockTarget *target = [IGTBlockTarget new];
         target.block = ^(UILongPressGestureRecognizer *g) {
-            if (g.state == UIGestureRecognizerStateBegan && IGTFlag(@"holdToExpand")) IGTExpandPost(weakCell);
+            if (g.state == UIGestureRecognizerStateBegan && IGTFlag(@"holdToExpand")) IGTExpandPost(weakCell, YES);
         };
         UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
         [cell addGestureRecognizer:press];

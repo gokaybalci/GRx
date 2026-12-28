@@ -113,7 +113,7 @@ static void IGTExpandMedia(id<IGTMediaLike> media) {
             url = IGTURL(IGTSafeValue([versions firstObject], @"urlString") ?: IGTSafeValue([versions firstObject], @"url"));
         if (!url && [video respondsToSelector:@selector(videoURLForCurrentNetworkConditions)])
             url = IGTURL([video videoURLForCurrentNetworkConditions]);
-        IGTPlayVideo(url);
+        IGTPlayVideo(url, nil);
         return;
     }
     id photo = [media respondsToSelector:@selector(photo)] ? media.photo : nil;
