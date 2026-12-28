@@ -326,15 +326,36 @@ static NSArray<UIMenuElement *> *IGTPostMenuItems(UIView *cell) {
 static char kHoldExpandKey, kHoldFiredKey;
 static CFTimeInterval gLastHoldOpen;
 
-// A hold on a feed post: GRx's own gesture or, on 460 videos, Instagram's hold callback, whichever fires first.
-static void IGTHoldToOpen(UIView *cell) {
+@interface IGModernFeedVideoCell : UICollectionViewCell @end
+@interface IGVideoPlayerOverlayContainerView : UIView @end
+static Class gModernVideoCell; // _TtC21IGModernFeedVideoCell21IGModernFeedVideoCell
+
+// 460 feed videos pause on touch-down and play again on lift (the overlay's "duration-aware tap"). That press
+// starts first, so UIKit fails every other hold on the touch: GRx's hold is allowed to run alongside it.
+@interface IGTHoldDelegate : NSObject <UIGestureRecognizerDelegate> @end
+@implementation IGTHoldDelegate
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return YES;
+}
+@end
+static IGTHoldDelegate *gHoldDelegate; // gesture delegates are weak
+
+// Resets the video's own gestures still on this touch, so lifting the finger doesn't play or tap it under the player.
+static void IGTResetOtherGestures(UIView *v, UIGestureRecognizer *keep) {
+    for (UIGestureRecognizer *g in v.gestureRecognizers)
+        if (g != keep && g.enabled) { g.enabled = NO; g.enabled = YES; }
+    for (UIView *sub in v.subviews) IGTResetOtherGestures(sub, keep);
+}
+
+// A hold on a feed post: GRx's own gesture or one of Instagram's hold callbacks, whichever fires first.
+static void IGTHoldToOpen(UIView *cell, UIGestureRecognizer *gesture) {
     CFTimeInterval now = CACurrentMediaTime();
-    if (now - gLastHoldOpen < 1) return; // both can report the same hold
+    if (now - gLastHoldOpen < 1) return; // several can report the same hold
     gLastHoldOpen = now;
+    if (gModernVideoCell && [cell isKindOfClass:gModernVideoCell]) IGTResetOtherGestures(cell, gesture); // before the pause
     IGTExpandPost(cell, YES);
 }
 
-@interface IGModernFeedVideoCell : UICollectionViewCell @end
 
 %group FeedDownload
 %hook IGFeedItemMediaCell
@@ -345,9 +366,11 @@ static void IGTHoldToOpen(UIView *cell) {
         __weak UIView *weakCell = cell;
         IGTBlockTarget *target = [IGTBlockTarget new];
         target.block = ^(UILongPressGestureRecognizer *g) {
-            if (g.state == UIGestureRecognizerStateBegan && IGTFlag(@"holdToExpand")) IGTHoldToOpen(weakCell);
+            if (g.state != UIGestureRecognizerStateBegan || !IGTFlag(@"holdToExpand") || !weakCell) return;
+            IGTHoldToOpen(weakCell, g);
         };
         UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
+        press.delegate = gHoldDelegate;
         [cell addGestureRecognizer:press];
         objc_setAssociatedObject(cell, &kHoldExpandKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
@@ -617,15 +640,34 @@ static void IGTApplyPostButtons(UIView *bar) {
     BOOL over = state == UIGestureRecognizerStateEnded || state == UIGestureRecognizerStateCancelled || state == UIGestureRecognizerStateFailed;
     if (!(isGesture && objc_getAssociatedObject(gesture, &kHoldFiredKey)) && state != UIGestureRecognizerStateCancelled
         && state != UIGestureRecognizerStateFailed)
-        IGTHoldToOpen((UIView *)self);
+        IGTHoldToOpen((UIView *)self, isGesture ? gesture : nil);
     if (isGesture) objc_setAssociatedObject(gesture, &kHoldFiredKey, over ? nil : @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+%end
+%end
+
+// The overlay's own hold, at its source: inside a feed post it opens the player rather than reaching Instagram.
+%group FeedOverlayHold
+%hook IGVideoPlayerOverlayContainerView
+- (void)handleLongPressGesture:(UIGestureRecognizer *)gesture {
+    UIView *cell = self;
+    Class mediaCell = objc_getClass("IGFeedItemMediaCell");
+    while (cell && ![cell isKindOfClass:mediaCell]) cell = cell.superview;
+    if (!cell || !IGTFlag(@"holdToExpand")) { %orig; return; }
+    if (![gesture isKindOfClass:UIGestureRecognizer.class] || gesture.state == UIGestureRecognizerStateBegan)
+        IGTHoldToOpen(cell, [gesture isKindOfClass:UIGestureRecognizer.class] ? gesture : nil);
 }
 %end
 %end
 
 %ctor {
     if (IGTIsExtension()) return;
+    gHoldDelegate = [IGTHoldDelegate new];
     Class feedVideo = objc_getClass("_TtC21IGModernFeedVideoCell21IGModernFeedVideoCell");
+    gModernVideoCell = feedVideo;
+    Class overlay = objc_getClass("_TtC25IGModernFeedVideoOverlays33IGVideoPlayerOverlayContainerView");
+    if (IGTCanHook(overlay, @selector(handleLongPressGesture:), @"hold feed video"))
+        %init(FeedOverlayHold, IGVideoPlayerOverlayContainerView = overlay);
     if (IGTCanHook(feedVideo, @selector(videoPlayerOverlayControllerDidLongPress:gestureRecognizer:), @"hold feed video"))
         %init(FeedVideoHold, IGModernFeedVideoCell = feedVideo);
     if (IGTCanHook(objc_getClass("IGMainFeedListAdapterDataSource"), @selector(objectsForListAdapter:), @"feed filter"))
