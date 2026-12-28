@@ -321,14 +321,18 @@ static NSArray<UIMenuElement *> *IGTPostMenuItems(UIView *cell) {
     return actions;
 }
 
-static char kHoldExpandKey;
+static char kHoldExpandKey, kHoldFiredKey;
+static Class gFeedVideoCell; // set when its own hold callback is hooked (FeedVideoHold)
+
+@interface IGModernFeedVideoCell : UICollectionViewCell @end
 
 %group FeedDownload
 %hook IGFeedItemMediaCell
 - (void)layoutSubviews {
     %orig;
     UIView *cell = (UIView *)self;
-    if (IGTFlag(@"holdToExpand") && !objc_getAssociatedObject(cell, &kHoldExpandKey)) {
+    BOOL ownHold = gFeedVideoCell && [cell isKindOfClass:gFeedVideoCell]; // FeedVideoHold handles these
+    if (IGTFlag(@"holdToExpand") && !ownHold && !objc_getAssociatedObject(cell, &kHoldExpandKey)) {
         __weak UIView *weakCell = cell;
         IGTBlockTarget *target = [IGTBlockTarget new];
         target.block = ^(UILongPressGestureRecognizer *g) {
@@ -593,8 +597,30 @@ static void IGTApplyPostButtons(UIView *bar) {
 %end
 %end
 
+// 460 feed videos (IGModernFeedVideoCell) take a hold themselves and pause, so GRx's own hold gesture never
+// fires on them: their hold callback opens the player instead, once per press.
+%group FeedVideoHold
+%hook IGModernFeedVideoCell
+- (void)videoPlayerOverlayControllerDidLongPress:(id)controller gestureRecognizer:(UIGestureRecognizer *)gesture {
+    if (!IGTFlag(@"holdToExpand")) { %orig; return; }
+    BOOL isGesture = [gesture isKindOfClass:UIGestureRecognizer.class];
+    UIGestureRecognizerState state = isGesture ? gesture.state : UIGestureRecognizerStateBegan;
+    BOOL over = state == UIGestureRecognizerStateEnded || state == UIGestureRecognizerStateCancelled || state == UIGestureRecognizerStateFailed;
+    if (!(isGesture && objc_getAssociatedObject(gesture, &kHoldFiredKey)) && state != UIGestureRecognizerStateCancelled
+        && state != UIGestureRecognizerStateFailed)
+        IGTExpandPost((UIView *)self, YES);
+    if (isGesture) objc_setAssociatedObject(gesture, &kHoldFiredKey, over ? nil : @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+%end
+%end
+
 %ctor {
     if (IGTIsExtension()) return;
+    Class feedVideo = objc_getClass("_TtC21IGModernFeedVideoCell21IGModernFeedVideoCell");
+    if (IGTCanHook(feedVideo, @selector(videoPlayerOverlayControllerDidLongPress:gestureRecognizer:), @"hold feed video")) {
+        gFeedVideoCell = feedVideo;
+        %init(FeedVideoHold, IGModernFeedVideoCell = feedVideo);
+    }
     if (IGTCanHook(objc_getClass("IGMainFeedListAdapterDataSource"), @selector(objectsForListAdapter:), @"feed filter"))
         %init(FeedFilter);
     Class explore = objc_getClass("_TtC28IGExploreViewControllerSwift26IGExploreListKitDataSource");

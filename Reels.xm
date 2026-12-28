@@ -432,15 +432,22 @@ static NSString *IGTRepostSummary(id media) {
 
 static char kLoopCountKey;
 static CFTimeInterval gLastAdvance;
+static __weak UIView *gPendingReel; // ended while the comments (or another sheet) were open
 
 // The reels feed is the first IGSundialFeedViewController up the playing cell's responder chain (RyukGram does the same).
-static void IGTAdvanceReel(UIView *cell) {
-    if (!IGTFlag(@"reelsAutoAdvance")) return;
+static IGSundialFeedViewController *IGTReelFeed(UIView *cell) {
     UIResponder *r = cell;
     Class feedClass = objc_getClass("IGSundialFeedViewController");
     while (r && ![r isKindOfClass:feedClass]) r = r.nextResponder;
-    IGSundialFeedViewController *feed = (IGSundialFeedViewController *)r;
-    if (!feed.view.window || feed.presentedViewController) return;
+    return (IGSundialFeedViewController *)r;
+}
+
+static void IGTAdvanceReel(UIView *cell) {
+    if (!IGTFlag(@"reelsAutoAdvance")) return;
+    IGSundialFeedViewController *feed = IGTReelFeed(cell);
+    if (!feed.view.window) return;
+    if (feed.presentedViewController) { gPendingReel = cell; return; } // as before 460: skip once they close
+    gPendingReel = nil;
     CFTimeInterval now = CACurrentMediaTime();
     if (now - gLastAdvance < 0.5) return; // the end and the loop count report the same finish; never skip two reels
     gLastAdvance = now;
@@ -453,6 +460,11 @@ static void IGTAdvanceReel(UIView *cell) {
 %hook IGSundialViewerVideoCell
 - (void)videoView:(id)view didUpdatePlaybackStatus:(IGVideoViewPlaybackStatus *)status {
     %orig;
+    UIView *pending = gPendingReel;
+    if (pending && !IGTReelFeed(self).presentedViewController) { // the sheet closed; another reel playing means you moved on
+        gPendingReel = nil;
+        if (pending == self) { IGTAdvanceReel(self); return; }
+    }
     if (![status respondsToSelector:@selector(loopCount)]) return;
     NSInteger loops = [status loopCount];
     NSNumber *last = objc_getAssociatedObject(self, &kLoopCountKey);
