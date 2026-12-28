@@ -117,6 +117,7 @@ void IGTArchiveReel(id viewer);
 
 // Downloads (Downloader.mm): saves every photo/video of an IGMedia (all carousel items), as the Downloads page says.
 void IGTDownloadMedia(id media);
+NSURL *IGTPlayableVideoURL(id video); // best progressive MP4, else Instagram's pick for this network
 
 // Google Fonts (Fonts.mm): register downloaded families (call before reading appFont), and the browser screen.
 void IGTRegisterDownloadedFonts(void);

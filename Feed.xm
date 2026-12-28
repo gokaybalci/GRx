@@ -243,10 +243,12 @@ static void IGTExpandPost(UIView *mediaCell, BOOL videoOnly) {
         item = items[MAX(0, MIN(page, (NSInteger)items.count - 1))];
     }
     id video = [item respondsToSelector:@selector(video)] ? item.video : nil;
-    id url = [video respondsToSelector:@selector(videoURLForCurrentNetworkConditions)] ? [video videoURLForCurrentNetworkConditions] : nil;
-    if ([url isKindOfClass:NSString.class]) url = [NSURL URLWithString:url];
-    if ([url isKindOfClass:NSURL.class]) { IGTPlayFeedVideo(mediaCell, url); return; }
-    if (videoOnly) return;
+    NSURL *url = video ? IGTPlayableVideoURL(video) : nil;
+    if (url) { IGTPlayFeedVideo(mediaCell, url); return; }
+    if (videoOnly) {
+        if (video || !media) { IGTLog(@"feed player: no video URL (%@, media %@)", [mediaCell class], [(id)media class]); IGTToast(@"Can't open this video"); }
+        return;
+    }
     UIImage *shown = [mediaCell respondsToSelector:@selector(mediaCellCurrentlyDisplayedImage)]
         ? ((id (*)(id, SEL))objc_msgSend)(mediaCell, @selector(mediaCellCurrentlyDisplayedImage)) : nil;
     id photo = [item respondsToSelector:@selector(photo)] ? item.photo : nil;
@@ -322,7 +324,15 @@ static NSArray<UIMenuElement *> *IGTPostMenuItems(UIView *cell) {
 }
 
 static char kHoldExpandKey, kHoldFiredKey;
-static Class gFeedVideoCell; // set when its own hold callback is hooked (FeedVideoHold)
+static CFTimeInterval gLastHoldOpen;
+
+// A hold on a feed post: GRx's own gesture or, on 460 videos, Instagram's hold callback, whichever fires first.
+static void IGTHoldToOpen(UIView *cell) {
+    CFTimeInterval now = CACurrentMediaTime();
+    if (now - gLastHoldOpen < 1) return; // both can report the same hold
+    gLastHoldOpen = now;
+    IGTExpandPost(cell, YES);
+}
 
 @interface IGModernFeedVideoCell : UICollectionViewCell @end
 
@@ -331,12 +341,11 @@ static Class gFeedVideoCell; // set when its own hold callback is hooked (FeedVi
 - (void)layoutSubviews {
     %orig;
     UIView *cell = (UIView *)self;
-    BOOL ownHold = gFeedVideoCell && [cell isKindOfClass:gFeedVideoCell]; // FeedVideoHold handles these
-    if (IGTFlag(@"holdToExpand") && !ownHold && !objc_getAssociatedObject(cell, &kHoldExpandKey)) {
+    if (IGTFlag(@"holdToExpand") && !objc_getAssociatedObject(cell, &kHoldExpandKey)) {
         __weak UIView *weakCell = cell;
         IGTBlockTarget *target = [IGTBlockTarget new];
         target.block = ^(UILongPressGestureRecognizer *g) {
-            if (g.state == UIGestureRecognizerStateBegan && IGTFlag(@"holdToExpand")) IGTExpandPost(weakCell, YES);
+            if (g.state == UIGestureRecognizerStateBegan && IGTFlag(@"holdToExpand")) IGTHoldToOpen(weakCell);
         };
         UILongPressGestureRecognizer *press = [[UILongPressGestureRecognizer alloc] initWithTarget:target action:@selector(fire:)];
         [cell addGestureRecognizer:press];
@@ -597,8 +606,8 @@ static void IGTApplyPostButtons(UIView *bar) {
 %end
 %end
 
-// 460 feed videos (IGModernFeedVideoCell) take a hold themselves and pause, so GRx's own hold gesture never
-// fires on them: their hold callback opens the player instead, once per press.
+// 460 feed videos (IGModernFeedVideoCell) take a hold themselves and pause; when theirs wins over GRx's gesture,
+// their hold callback opens the player instead, once per press.
 %group FeedVideoHold
 %hook IGModernFeedVideoCell
 - (void)videoPlayerOverlayControllerDidLongPress:(id)controller gestureRecognizer:(UIGestureRecognizer *)gesture {
@@ -608,7 +617,7 @@ static void IGTApplyPostButtons(UIView *bar) {
     BOOL over = state == UIGestureRecognizerStateEnded || state == UIGestureRecognizerStateCancelled || state == UIGestureRecognizerStateFailed;
     if (!(isGesture && objc_getAssociatedObject(gesture, &kHoldFiredKey)) && state != UIGestureRecognizerStateCancelled
         && state != UIGestureRecognizerStateFailed)
-        IGTExpandPost((UIView *)self, YES);
+        IGTHoldToOpen((UIView *)self);
     if (isGesture) objc_setAssociatedObject(gesture, &kHoldFiredKey, over ? nil : @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 %end
@@ -617,10 +626,8 @@ static void IGTApplyPostButtons(UIView *bar) {
 %ctor {
     if (IGTIsExtension()) return;
     Class feedVideo = objc_getClass("_TtC21IGModernFeedVideoCell21IGModernFeedVideoCell");
-    if (IGTCanHook(feedVideo, @selector(videoPlayerOverlayControllerDidLongPress:gestureRecognizer:), @"hold feed video")) {
-        gFeedVideoCell = feedVideo;
+    if (IGTCanHook(feedVideo, @selector(videoPlayerOverlayControllerDidLongPress:gestureRecognizer:), @"hold feed video"))
         %init(FeedVideoHold, IGModernFeedVideoCell = feedVideo);
-    }
     if (IGTCanHook(objc_getClass("IGMainFeedListAdapterDataSource"), @selector(objectsForListAdapter:), @"feed filter"))
         %init(FeedFilter);
     Class explore = objc_getClass("_TtC28IGExploreViewControllerSwift26IGExploreListKitDataSource");

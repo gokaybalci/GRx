@@ -23,6 +23,14 @@ static NSArray<NSDictionary *> *IGTVideoVersions(id video) {
 
 static NSURL *IGTBestCandidate(NSDictionary *item);
 
+// What a player can open: the tallest progressive MP4, else the URL Instagram picked for this network
+// (on 460 that one can be empty while the versions are there).
+NSURL *IGTPlayableVideoURL(id video) {
+    NSURL *u = IGTVideoVersions(video).firstObject[@"url"];
+    if (!u && [video respondsToSelector:@selector(videoURLForCurrentNetworkConditions)]) u = IGTAsURL([video videoURLForCurrentNetworkConditions]);
+    return u;
+}
+
 static NSArray *IGTItems(id<IGTMediaLike> media) {
     id items = [media respondsToSelector:@selector(items)] ? media.items : nil;
     return ([items isKindOfClass:NSArray.class] && [items count]) ? items : @[media];
