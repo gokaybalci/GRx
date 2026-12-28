@@ -82,7 +82,8 @@ Features grouped by area.
 - ➕ Chat themes: bubble colors, gradients, background images, import/export
 - ➕ Chat filters; accurate last-active date; block swipe-up into disappearing mode
 - ➕ Instants: action button, upload from gallery, disable Instants, confirmations, mark seen manually
-- ⛔ Keep unsent messages, unsent-message alerts and logs, removed-reaction alerts (keeps what others chose to delete)
+- ✅ Keep unsent messages, marked with a red-orange ✕ in the chat, with an alert naming who unsent and a log (`keepUnsent`, `keepMineToo`, `markUnsent`, `alertUnsent`, `unsentLog`)
+- ⛔ Removed-reaction alerts (keeps what others chose to delete)
 - ⛔ Allow view-once and Instants screenshots, open saved view-once media, save media in disappearing chats, auto-save view-once and Instants, hide screenshot alerts (defeats the sender's privacy choice)
 - ⛔ Activity tracker: watch selected people's online, typing and seen status in the background with logs and alerts (tracks other people)
 - ⛔ Call recording with auto-record (recording without consent; illegal in many places)

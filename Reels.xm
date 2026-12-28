@@ -423,67 +423,45 @@ static NSString *IGTRepostSummary(id media) {
 
 #pragma mark - Auto-advance and speed
 
-// Regram's auto-advance: the playback callback's first field is a play count that rises each time the reel ends and loops.
-typedef struct { NSInteger plays; double time; double duration; } IGTPlaybackState; // {?=qdd}
-
 @interface IGSundialFeedViewController : UIViewController
 - (void)scrollToNextItemAnimated:(BOOL)animated;
 @end
-// Gets the reels playback callback: the feed controller up to 458, a Swift event handler from 460.
-@interface IGTSundialPlaybackEvents : NSObject @end
+@interface IGVideoViewPlaybackStatus : NSObject // Swift IGVideoView.IGVideoViewPlaybackStatus
+- (NSInteger)loopCount;
+@end
 
-static char kWatchedMediaKey, kArmedPlaysKey, kLastTimeKey;
+static char kLoopCountKey;
 static CFTimeInterval gLastAdvance;
 
-static NSString *IGTMediaId(id media) {
-    id m = IGTObjGetter(media, @selector(mediaId));
-    return [m isKindOfClass:NSString.class] ? m : nil;
-}
-
-// The reels feed: the callback's own receiver up to 458; from 460 the IGListKit view controller of the reel's
-// section controller (IGListSectionController.viewController), or one of its parents.
-static IGSundialFeedViewController *IGTSundialFeed(id receiver, id sc) {
-    Class feedClass = objc_getClass("IGSundialFeedViewController");
-    if ([receiver isKindOfClass:feedClass]) return receiver;
-    for (id vc = IGTObjGetter(sc, @selector(viewController)); [vc isKindOfClass:UIViewController.class]; vc = [vc parentViewController])
-        if ([vc isKindOfClass:feedClass]) return vc;
-    static BOOL logged;
-    if (!logged) { logged = YES; IGTLog(@"reels auto-advance: no feed controller from %@", [sc class]); }
-    return nil;
-}
-
-%group AutoAdvance
-%hook IGTSundialPlaybackEvents
-- (void)sundialViewerVideoSectionController:(id)sc didUpdatePlaybackState:(IGTPlaybackState)state {
-    %orig;
+// The reels feed is the first IGSundialFeedViewController up the playing cell's responder chain (RyukGram does the same).
+static void IGTAdvanceReel(UIView *cell) {
     if (!IGTFlag(@"reelsAutoAdvance")) return;
-    IGSundialFeedViewController *feed = IGTSundialFeed(self, sc);
-    if (!feed) return;
-    // Only the reel on screen counts; 458 renamed currentPlaybackMedia, and Regram treats "unknown" as current.
-    NSString *mediaId = IGTMediaId(IGTObjGetter(sc, @selector(video)));
-    NSString *current = IGTMediaId(IGTObjGetter(feed, @selector(currentPlaybackMedia)) ?: IGTObjGetter(feed, @selector(currentPlaybackMediaAccess)));
-    double lastTime = [objc_getAssociatedObject(feed, &kLastTimeKey) doubleValue];
-    objc_setAssociatedObject(feed, &kLastTimeKey, @(state.time), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (mediaId && current && ![mediaId isEqualToString:current]) return;
-
-    BOOL fresh = !mediaId || ![objc_getAssociatedObject(feed, &kWatchedMediaKey) isEqualToString:mediaId];
-    if (fresh) {
-        objc_setAssociatedObject(feed, &kWatchedMediaKey, mediaId, OBJC_ASSOCIATION_COPY_NONATOMIC);
-        objc_setAssociatedObject(feed, &kArmedPlaysKey, @-1, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    NSInteger armed = [objc_getAssociatedObject(feed, &kArmedPlaysKey) integerValue];
-    if (armed < 0) {
-        // Arm near the start of the reel, or when the time jumped back (a loop); remember the play count then.
-        if (state.time > 2 && (fresh || state.time >= lastTime)) return;
-        objc_setAssociatedObject(feed, &kArmedPlaysKey, @(state.plays), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        return;
-    }
-    if (state.plays <= armed || feed.presentedViewController) return;
-    objc_setAssociatedObject(feed, &kArmedPlaysKey, @(state.plays), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIResponder *r = cell;
+    Class feedClass = objc_getClass("IGSundialFeedViewController");
+    while (r && ![r isKindOfClass:feedClass]) r = r.nextResponder;
+    IGSundialFeedViewController *feed = (IGSundialFeedViewController *)r;
+    if (!feed.view.window || feed.presentedViewController) return;
     CFTimeInterval now = CACurrentMediaTime();
-    if (now - gLastAdvance < 0.5) return; // never skip two reels at once
+    if (now - gLastAdvance < 0.5) return; // the end and the loop count report the same finish; never skip two reels
     gLastAdvance = now;
     [feed scrollToNextItemAnimated:YES];
+}
+
+// 460 no longer reaches the old section-controller callback; like RyukGram, the reel cell's own video view tells
+// when a reel ends: it plays through, or its loop count goes up as it starts over.
+%group AutoAdvance
+%hook IGSundialViewerVideoCell
+- (void)videoView:(id)view didUpdatePlaybackStatus:(IGVideoViewPlaybackStatus *)status {
+    %orig;
+    if (![status respondsToSelector:@selector(loopCount)]) return;
+    NSInteger loops = [status loopCount];
+    NSNumber *last = objc_getAssociatedObject(self, &kLoopCountKey);
+    objc_setAssociatedObject(self, &kLoopCountKey, @(loops), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (last && loops > last.integerValue) IGTAdvanceReel(self);
+}
+- (void)videoViewDidPlayThroughToCompletion:(id)view {
+    %orig;
+    IGTAdvanceReel(self);
 }
 %end
 %end
@@ -505,10 +483,11 @@ static IGSundialFeedViewController *IGTSundialFeed(id receiver, id sc) {
 %ctor {
     if (IGTIsExtension()) return;
     Class sundial = objc_getClass("IGSundialFeedViewController");
-    Class playback = objc_getClass("_TtC43IGSundialFeedContextSectionControllerEvents37IGSundialFeedOrganicVideoEventHandler") ?: sundial;
-    if (IGTCanHook(playback, @selector(sundialViewerVideoSectionController:didUpdatePlaybackState:), @"reels auto-advance")
+    Class reelCell = objc_getClass("IGSundialViewerVideoCell");
+    if (IGTCanHook(reelCell, @selector(videoView:didUpdatePlaybackStatus:), @"reels auto-advance")
+        && IGTCanHook(reelCell, @selector(videoViewDidPlayThroughToCompletion:), @"reels auto-advance")
         && IGTCanHook(sundial, @selector(scrollToNextItemAnimated:), @"reels auto-advance"))
-        %init(AutoAdvance, IGTSundialPlaybackEvents = playback);
+        %init(AutoAdvance, IGSundialViewerVideoCell = reelCell);
 
     Class reelUFI = objc_getClass("_TtC26IGSundialViewerVerticalUFI26IGSundialViewerVerticalUFI");
     if (IGTCanHook(reelUFI, @selector(configureWithMedia:interactionCountVisibilityHelper:), @"reel buttons")

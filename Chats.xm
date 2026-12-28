@@ -1,7 +1,8 @@
-// Messages page: keep unsent messages (with alerts and a log),
+// Messages page: keep unsent messages (marked in the chat, with alerts and a log),
 // Quick Controls (a per-chat panel from the + menu or a floating button), hold a note to copy it,
 // and turning off swipe-up into disappearing messages.
 #import "IGT.h"
+#import <objc/message.h>
 
 @interface IGDirectThreadViewController : UIViewController
 - (id)threadId;
@@ -18,33 +19,65 @@
 #pragma mark - Unsent messages
 
 static NSString *const kUnsentLogKey = @"grx.unsentLog"; // not a setting: newest-first array of dictionaries
-static NSCache *gRecentMessages;      // message id → Instagram's message dictionary, for text in alerts and the log
-static NSMutableSet *gMyUnsends;      // server ids of messages you unsent in this session
-static NSMutableSet *gNotedUnsends;   // ids already alerted/logged (several matchers see the same delta)
+static NSMutableSet *gMyUnsends;      // server ids of messages you unsent in this session (also the lock for both sets)
+static NSMutableSet *gNotedUnsends;   // ids already alerted/logged (an unsend can be applied more than once)
 
-static NSString *IGTMessageSummary(NSDictionary *m) {
-    NSString *text = [m[@"text"] isKindOfClass:NSString.class] ? m[@"text"] : nil;
-    if (text.length) return text;
-    NSString *type = [m[@"item_type"] isKindOfClass:NSString.class] ? m[@"item_type"] : nil;
-    return type.length ? [NSString stringWithFormat:@"(%@)", [type stringByReplacingOccurrencesOfString:@"_" withString:@" "]] : @"(a message)";
+@interface IGDirectCache : NSObject
+- (id)threadClientStateForThreadId:(NSString *)threadId;
+@end
+
+// The message Instagram still holds for this id (an IGDirectPublishedMessage), nil when its chat isn't loaded.
+static id IGTCachedMessage(id applicator, NSString *threadId, NSString *serverId) {
+    IGDirectCache *cache = IGTIvar(applicator, "_cache");
+    if (![threadId isKindOfClass:NSString.class] || ![cache respondsToSelector:@selector(threadClientStateForThreadId:)]) return nil;
+    NSDictionary *byServerId = IGTIvar(IGTIvar([cache threadClientStateForThreadId:threadId], "_threadMessageSet"), "_messagesByServerId");
+    return [byServerId isKindOfClass:NSDictionary.class] ? byServerId[serverId] : nil;
 }
 
-static BOOL IGTIsMine(NSString *messageId, NSDictionary *m) {
-    if ([gMyUnsends containsObject:messageId]) return YES;
+static NSString *IGTMessageText(id message) {
+    NSString *text = IGTIvar(IGTIvar(message, "_content"), "_text_string");
+    return [text isKindOfClass:NSString.class] && text.length ? text : nil;
+}
+
+static NSString *IGTMessageSender(id message) {
+    NSString *pk = IGTIvar(IGTIvar(message, "_metadata"), "_senderPk");
+    return [pk isKindOfClass:NSString.class] ? pk : nil;
+}
+
+static BOOL IGTIsMine(NSString *serverId, NSString *sender) {
+    @synchronized (gMyUnsends) { if ([gMyUnsends containsObject:serverId]) return YES; }
     NSString *me = [NSUserDefaults.standardUserDefaults stringForKey:@"grx.myPK"];
-    return me.length && [[m[@"user_id"] description] isEqualToString:me];
+    return me.length && [sender isEqualToString:me];
 }
 
-static void IGTNoteUnsent(NSString *messageId, NSDictionary *m) {
-    if ([gNotedUnsends containsObject:messageId]) return;
-    if (gNotedUnsends.count > 2000) [gNotedUnsends removeAllObjects]; // grows per unsend; a reset only risks one repeat alert
-    [gNotedUnsends addObject:messageId];
-    NSString *summary = IGTMessageSummary(m);
+// "Ahmet": the sender as Instagram already knows them (full name, else username); never fetches.
+static NSString *IGTUserName(id userMap, NSString *pk) {
+    id user = pk && [userMap respondsToSelector:@selector(existingObjectWithPK:)]
+        ? ((id (*)(id, SEL, id))objc_msgSend)(userMap, @selector(existingObjectWithPK:), pk) : nil;
+    for (NSString *key in @[@"fullName", @"username"]) {
+        id name = IGTSafeValue(user, key);
+        if ([name isKindOfClass:NSString.class] && [name length]) return name;
+    }
+    return nil;
+}
+
+static void IGTNoteUnsent(id applicator, NSString *serverId, id message) {
+    @synchronized (gMyUnsends) {
+        if ([gNotedUnsends containsObject:serverId]) return;
+        if (gNotedUnsends.count > 2000) [gNotedUnsends removeAllObjects]; // grows per unsend; a reset only risks one repeat alert
+        [gNotedUnsends addObject:serverId];
+    }
+    NSString *text = IGTMessageText(message), *sender = IGTMessageSender(message);
+    id userMap = IGTIvar(applicator, "_userMap");
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (IGTFlag(@"alertUnsent")) IGTToast([NSString stringWithFormat:@"Unsent: %@", summary]);
+        NSString *name = IGTUserName(userMap, sender);
+        if (IGTFlag(@"alertUnsent"))
+            IGTToast(text ? [NSString stringWithFormat:@"%@ unsent their message: \"%@\"", name ?: @"Someone", text]
+                          : [NSString stringWithFormat:@"%@ unsent a message", name ?: @"Someone"]);
         if (!IGTFlag(@"unsentLog")) return;
-        NSMutableDictionary *entry = [@{ @"id": messageId, @"text": summary, @"date": NSDate.date } mutableCopy];
-        if (m[@"user_id"]) entry[@"user"] = [m[@"user_id"] description];
+        NSMutableDictionary *entry = [@{ @"id": serverId, @"text": text ?: @"(a message)", @"date": NSDate.date } mutableCopy];
+        if (sender) entry[@"user"] = sender;
+        if (name) entry[@"name"] = name;
         NSArray *old = [NSUserDefaults.standardUserDefaults arrayForKey:kUnsentLogKey] ?: @[];
         NSArray *log = [@[entry] arrayByAddingObjectsFromArray:old];
         if (log.count > 300) log = [log subarrayWithRange:NSMakeRange(0, 300)];
@@ -52,18 +85,84 @@ static void IGTNoteUnsent(NSString *messageId, NSDictionary *m) {
     });
 }
 
-// Remembers new messages and decides whether a "remove item" delta (an unsend) is dropped.
-static BOOL IGTDropRemoval(id delta) {
-    NSString *added = IGTIvar(delta, "_addItem_messageId");
-    NSDictionary *dict = IGTIvar(delta, "_addItem_messageDictionary");
-    if ([added isKindOfClass:NSString.class] && [dict isKindOfClass:NSDictionary.class]) [gRecentMessages setObject:dict forKey:added];
-    NSString *removed = IGTIvar(delta, "_removeItem_messageId");
-    if (![removed isKindOfClass:NSString.class]) return NO;
-    NSDictionary *m = [gRecentMessages objectForKey:removed];
-    BOOL mine = IGTIsMine(removed, m);
-    if (!mine) IGTNoteUnsent(removed, m);
-    if (!IGTFlag(@"keepUnsent")) return NO;
-    return !mine || IGTFlag(@"keepMineToo");
+#pragma mark - Mark kept messages in the chat
+
+static NSString *const kKeptUnsentKey = @"grx.keptUnsent"; // not a setting: server ids of kept messages, oldest first
+static NSMutableOrderedSet<NSString *> *gKeptUnsent;      // main thread only
+static Class gMessageCellClass;
+static const NSInteger kUnsentMarkTag = 0x16D2;
+
+@interface IGDirectMessageCell : UICollectionViewCell @end
+
+// The message's server id: viewModel.messageMetadata, as RyukGram reads it on 460.
+static NSString *IGTCellServerId(UIView *cell) {
+    id meta = IGTObjGetter(IGTObjGetter(cell, @selector(viewModel)), @selector(messageMetadata));
+    id serverId = IGTSafeValue(meta, @"serverId") ?: IGTSafeValue(meta, @"messageServerId")
+        ?: IGTSafeValue(IGTSafeValue(meta, @"key"), @"messageServerId");
+    return [serverId isKindOfClass:NSString.class] ? serverId : nil;
+}
+
+// A red-orange ✕ beside the bubble: right of their messages, left of yours (where there's room).
+static void IGTMarkUnsentCell(UIView *cell) {
+    UIView *content = [cell isKindOfClass:UICollectionViewCell.class] ? ((UICollectionViewCell *)cell).contentView : cell;
+    UIImageView *mark = (UIImageView *)[content viewWithTag:kUnsentMarkTag];
+    if (!mark && !gKeptUnsent.count) return;
+    UIView *bubble = IGTObjGetter(cell, @selector(messageContentContainerView));
+    NSString *serverId = IGTFlag(@"markUnsent") && [bubble isKindOfClass:UIView.class] ? IGTCellServerId(cell) : nil;
+    if (!serverId || ![gKeptUnsent containsObject:serverId]) { [mark removeFromSuperview]; return; }
+    if (!mark) {
+        mark = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"xmark.circle.fill"]];
+        mark.tag = kUnsentMarkTag;
+        mark.tintColor = [UIColor colorWithRed:1 green:0.27 blue:0 alpha:1];
+        mark.bounds = CGRectMake(0, 0, 18, 18);
+        mark.isAccessibilityElement = YES;
+        mark.accessibilityLabel = @"Unsent";
+        [content addSubview:mark];
+    }
+    CGRect b = [bubble convertRect:bubble.bounds toView:content];
+    BOOL right = CGRectGetMaxX(b) + 24 <= CGRectGetWidth(content.bounds);
+    mark.center = CGPointMake(right ? CGRectGetMaxX(b) + 13 : CGRectGetMinX(b) - 13, CGRectGetMidY(b));
+    [content bringSubviewToFront:mark];
+}
+
+static void IGTMarkCellsIn(UIView *view) {
+    if (gMessageCellClass && [view isKindOfClass:gMessageCellClass]) { IGTMarkUnsentCell(view); return; }
+    for (UIView *sub in view.subviews) IGTMarkCellsIn(sub);
+}
+
+static void IGTRememberKept(NSArray<NSString *> *serverIds) {
+    if (!serverIds.count) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [gKeptUnsent addObjectsFromArray:serverIds];
+        if (gKeptUnsent.count > 2000) [gKeptUnsent removeObjectsInRange:NSMakeRange(0, gKeptUnsent.count - 2000)];
+        [NSUserDefaults.standardUserDefaults setObject:gKeptUnsent.array forKey:kKeptUnsentKey];
+        IGTMarkCellsIn(IGTKeyWindow()); // the chat may be open right now
+    });
+}
+
+// Instagram applies an unsend as a "remove messages" update with reason 0 (2 is "delete for you", left alone).
+// Same spot and reasons as RyukGram and Sparkle: kept messages are taken out of the update before Instagram runs it.
+static void IGTKeepUnsent(id applicator, id cacheUpdate) {
+    id update = IGTIvar(IGTIvar(cacheUpdate, "_threadUpdate"), "_messageUpdate");
+    NSArray *keys = IGTIvar(update, "_removeMessages_messageKeys");
+    if (![keys isKindOfClass:NSArray.class] || !keys.count) return;
+    Ivar reason = class_getInstanceVariable(object_getClass(update), "_removeMessages_reason");
+    const char *type = reason ? ivar_getTypeEncoding(reason) : NULL;
+    if (!type || strcmp(type, "q") != 0) return;
+    if (*(NSInteger *)((uint8_t *)(__bridge void *)update + ivar_getOffset(reason)) != 0) return;
+    NSString *threadId = IGTIvar(cacheUpdate, "_threadId");
+    NSMutableArray *removed = [NSMutableArray array], *kept = [NSMutableArray array];
+    for (id key in keys) {
+        NSString *serverId = IGTIvar(key, "_messageServerId");
+        if (![serverId isKindOfClass:NSString.class]) { [removed addObject:key]; continue; }
+        id message = IGTCachedMessage(applicator, threadId, serverId);
+        BOOL mine = IGTIsMine(serverId, IGTMessageSender(message));
+        if (!mine) IGTNoteUnsent(applicator, serverId, message);
+        if (!IGTFlag(@"keepUnsent") || (mine && !IGTFlag(@"keepMineToo"))) [removed addObject:key];
+        else [kept addObject:serverId];
+    }
+    IGTRememberKept(kept);
+    if (removed.count < keys.count) object_setIvar(update, class_getInstanceVariable(object_getClass(update), "_removeMessages_messageKeys"), removed);
 }
 
 static NSArray<NSDictionary *> *IGTUnsentLogPage(void) {
@@ -75,11 +174,12 @@ static NSArray<NSDictionary *> *IGTUnsentLogPage(void) {
     for (NSDictionary *e in log) {
         NSString *text = e[@"text"];
         NSString *when = [e[@"date"] isKindOfClass:NSDate.class] ? [f stringFromDate:e[@"date"]] : @"";
-        [rows addObject:@{ @"title": text ?: @"", @"subtitle": e[@"user"] ? [NSString stringWithFormat:@"%@ · from user %@", when, e[@"user"]] : when,
+        NSString *from = e[@"name"] ?: (e[@"user"] ? [NSString stringWithFormat:@"user %@", e[@"user"]] : nil);
+        [rows addObject:@{ @"title": text ?: @"", @"subtitle": from ? [NSString stringWithFormat:@"%@ · from %@", when, from] : when,
                            @"action": [^(UINavigationController *nav) { UIPasteboard.generalPasteboard.string = text; IGTToast(@"Copied"); } copy] }];
     }
     return @[
-        @{ @"footer": rows.count ? @"Tap a message to copy it. Only messages that arrived while Instagram was open show their text."
+        @{ @"footer": rows.count ? @"Tap a message to copy it. Messages from chats Instagram hadn't loaded show without their text."
                                  : @"No unsent messages yet. Turn on Keep a Log to collect them.", @"items": rows },
         @{ @"items": @[ @{ @"title": @"Clear Log", @"action": [^(UINavigationController *nav) {
             IGTConfirm(@"Clear the unsent messages log?", @"Clear", ^{
@@ -95,21 +195,10 @@ void IGTOpenUnsentLog(UINavigationController *nav) {
 }
 
 %group Unsent
-%hook IGDirectRealtimeIrisThreadDelta
-- (BOOL)matchBooleanAddItem:(id)add removeItem:(BOOL (^)(id))remove replaceItem:(id)replace mutateItem:(id)mutate
-       mutateThreadMetadata:(id)meta markSeen:(id)seen replaceThreadMetadata:(id)replaceMeta removeThread:(id)removeThread
-markSeenDisappearingMessages:(id)seenDisappearing refetchItem:(id)refetch {
-    if (IGTDropRemoval(self)) remove = ^BOOL(id messageId) { return NO; };
-    return %orig(add, remove, replace, mutate, meta, seen, replaceMeta, removeThread, seenDisappearing, refetch);
-}
-%end
-
-%hook IGDirectRealtimeIrisThreadDeltaMatcher
-+ (id)match:(id)delta addItem:(id)add removeItem:(id (^)(id))remove replaceItem:(id)replace mutateItem:(id)mutate
-mutateThreadMetadata:(id)meta markSeen:(id)seen replaceThreadMetadata:(id)replaceMeta removeThread:(id)removeThread
-markSeenDisappearingMessages:(id)seenDisappearing refetchItem:(id)refetch {
-    if (IGTDropRemoval(delta)) remove = ^id(id messageId) { return nil; };
-    return %orig(delta, add, remove, replace, mutate, meta, seen, replaceMeta, removeThread, seenDisappearing, refetch);
+%hook IGDirectCacheUpdatesApplicator
+- (void)_applyThreadUpdates:(NSArray *)updates completion:(id)completion userAccess:(id)access {
+    if ([updates isKindOfClass:NSArray.class]) for (id update in updates) IGTKeepUnsent(self, update);
+    %orig;
 }
 %end
 
@@ -119,9 +208,25 @@ markSeenDisappearingMessages:(id)seenDisappearing refetchItem:(id)refetch {
     if ([keys isKindOfClass:NSArray.class])
         for (id key in keys) {
             NSString *serverId = IGTIvar(key, "_messageServerId");
-            if ([serverId isKindOfClass:NSString.class]) { if (gMyUnsends.count > 2000) [gMyUnsends removeAllObjects]; [gMyUnsends addObject:serverId]; }
+            if ([serverId isKindOfClass:NSString.class]) @synchronized (gMyUnsends) {
+                if (gMyUnsends.count > 2000) [gMyUnsends removeAllObjects];
+                [gMyUnsends addObject:serverId];
+            }
         }
     return %orig;
+}
+%end
+%end
+
+%group MarkUnsent
+%hook IGDirectMessageCell
+- (void)configureWithViewModel:(id)viewModel ringViewSpecFactory:(id)factory mobileConfig:(id)config {
+    %orig;
+    IGTMarkUnsentCell(self);
+}
+- (void)layoutSubviews {
+    %orig;
+    IGTMarkUnsentCell(self);
 }
 %end
 %end
@@ -312,19 +417,22 @@ static char kNoteGestureKey;
 
 %ctor {
     if (IGTIsExtension()) return;
-    gRecentMessages = [NSCache new];
-    gRecentMessages.countLimit = 2000;
     gMyUnsends = [NSMutableSet set];
     gNotedUnsends = [NSMutableSet set];
+    gKeptUnsent = [NSMutableOrderedSet orderedSetWithArray:[NSUserDefaults.standardUserDefaults arrayForKey:kKeptUnsentKey] ?: @[]];
 
-    Class delta = objc_getClass("IGDirectRealtimeIrisThreadDelta");
-    Class matcher = objc_getClass("IGDirectRealtimeIrisThreadDeltaMatcher");
-    SEL matchBool = @selector(matchBooleanAddItem:removeItem:replaceItem:mutateItem:mutateThreadMetadata:markSeen:replaceThreadMetadata:removeThread:markSeenDisappearingMessages:refetchItem:);
-    SEL match = @selector(match:addItem:removeItem:replaceItem:mutateItem:mutateThreadMetadata:markSeen:replaceThreadMetadata:removeThread:markSeenDisappearingMessages:refetchItem:);
+    Class applicator = objc_getClass("IGDirectCacheUpdatesApplicator");
     Class removeProc = objc_getClass("IGDirectMessageOutgoingUpdateRemoveMessagesMutationProcessor");
-    if (IGTCanHook(delta, matchBool, @"keep unsent") && IGTCanHook(object_getClass(matcher), match, @"keep unsent")
+    if (IGTCanHook(applicator, @selector(_applyThreadUpdates:completion:userAccess:), @"keep unsent")
         && IGTCanHook(removeProc, @selector(initWithDirectRepo:networker:threadId:messageKeys:reason:dataProvider:), @"keep unsent"))
         %init(Unsent);
+
+    Class messageCell = objc_getClass("_TtC19IGDirectMessageCell19IGDirectMessageCell");
+    if (IGTCanHook(messageCell, @selector(configureWithViewModel:ringViewSpecFactory:mobileConfig:), @"mark unsent")
+        && IGTCanHook(messageCell, @selector(layoutSubviews), @"mark unsent")) {
+        gMessageCellClass = messageCell;
+        %init(MarkUnsent, IGDirectMessageCell = messageCell);
+    }
 
     Class thread = objc_getClass("IGDirectThreadViewController");
     Class composer = objc_getClass("_TtC16IGDirectComposer16IGDirectComposer");
