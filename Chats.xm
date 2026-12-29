@@ -32,9 +32,11 @@ static id IGTField(id obj, NSString *key) {
     return IGTSafeValue(obj, key) ?: IGTIvar(obj, [@"_" stringByAppendingString:key].UTF8String);
 }
 
+static __weak id gApplicator; // IGDirectCacheUpdatesApplicator: its cache and user map serve both unsend paths
+
 // The message Instagram still holds for this id (an IGDirectPublishedMessage), nil when its chat isn't loaded.
-static id IGTCachedMessage(id applicator, NSString *threadId, NSString *serverId) {
-    IGDirectCache *cache = IGTIvar(applicator, "_cache");
+static id IGTCachedMessage(NSString *threadId, NSString *serverId) {
+    IGDirectCache *cache = IGTIvar(gApplicator, "_cache");
     if (![threadId isKindOfClass:NSString.class] || ![cache respondsToSelector:@selector(threadClientStateForThreadId:)]) return nil;
     NSDictionary *byServerId = IGTField(IGTField([cache threadClientStateForThreadId:threadId], @"threadMessageSet"), @"messagesByServerId");
     return [byServerId isKindOfClass:NSDictionary.class] ? byServerId[serverId] : nil;
@@ -67,14 +69,14 @@ static NSString *IGTUserName(id userMap, NSString *pk) {
     return nil;
 }
 
-static void IGTNoteUnsent(id applicator, NSString *serverId, id message) {
+static void IGTNoteUnsent(NSString *serverId, id message) {
     @synchronized (gMyUnsends) {
         if ([gNotedUnsends containsObject:serverId]) return;
         if (gNotedUnsends.count > 2000) [gNotedUnsends removeAllObjects]; // grows per unsend; a reset only risks one repeat alert
         [gNotedUnsends addObject:serverId];
     }
     NSString *text = IGTMessageText(message), *sender = IGTMessageSender(message);
-    id userMap = IGTIvar(applicator, "_userMap");
+    id userMap = IGTIvar(gApplicator, "_userMap");
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *name = IGTUserName(userMap, sender);
         if (IGTFlag(@"alertUnsent"))
@@ -100,12 +102,18 @@ static const NSInteger kUnsentMarkTag = 0x16D2;
 
 @interface IGDirectMessageCell : UICollectionViewCell @end
 
-// The message's server id: viewModel.messageMetadata, as RyukGram reads it on 460.
+// The message's server id: viewModel.messageMetadata's serverId, messageServerId or key, as RyukGram reads it on 460.
 static NSString *IGTCellServerId(UIView *cell) {
-    id meta = IGTObjGetter(IGTObjGetter(cell, @selector(viewModel)), @selector(messageMetadata));
-    id serverId = IGTSafeValue(meta, @"serverId") ?: IGTSafeValue(meta, @"messageServerId")
-        ?: IGTSafeValue(IGTSafeValue(meta, @"key"), @"messageServerId");
-    return [serverId isKindOfClass:NSString.class] ? serverId : nil;
+    id viewModel = IGTObjGetter(cell, @selector(viewModel)) ?: IGTField(cell, @"viewModel");
+    id meta = IGTObjGetter(viewModel, @selector(messageMetadata)) ?: IGTField(viewModel, @"messageMetadata");
+    id key = IGTField(meta, @"key");
+    id serverId = IGTField(meta, @"serverId") ?: IGTField(meta, @"messageServerId") ?: IGTField(key, @"messageServerId") ?: IGTField(key, @"serverId");
+    if (![serverId isKindOfClass:NSString.class]) {
+        static BOOL logged;
+        if (!logged) { logged = YES; IGTLog(@"unsent mark: no message id (view model %@, metadata %@)", [viewModel class], [meta class]); }
+        return nil;
+    }
+    return serverId;
 }
 
 // A red-orange ✕ beside the bubble: right of their messages, left of yours (where there's room).
@@ -146,25 +154,24 @@ static void IGTRememberKept(NSArray<NSString *> *serverIds) {
     });
 }
 
-// Instagram applies an unsend as a "remove messages" update with reason 0 (2 is "delete for you", left alone).
-// Same spot and reasons as RyukGram and Sparkle: kept messages are taken out of the update before Instagram runs it.
-static void IGTKeepUnsentIn(id applicator, id threadUpdate, NSString *threadId) {
-    id update = IGTField(threadUpdate, @"messageUpdate");
+// Kept messages are taken out of a "remove messages" update (IGDirectMessageUpdate) before Instagram runs it.
+// Locally applied ones (yours) carry reason 0 for an unsend, 2 for "delete for you" (left alone), like RyukGram and
+// Sparkle read them; incoming ones come from IGDThreadDeltaUpdateFactory, which only builds them for unsends.
+static void IGTKeepRemovals(id update, NSString *threadId, BOOL incoming) {
     NSArray *keys = IGTIvar(update, "_removeMessages_messageKeys");
     if (![keys isKindOfClass:NSArray.class] || !keys.count) return;
     Ivar reasonIvar = class_getInstanceVariable(object_getClass(update), "_removeMessages_reason");
     const char *type = reasonIvar ? ivar_getTypeEncoding(reasonIvar) : NULL;
-    if (!type || strcmp(type, "q") != 0) { IGTLog(@"unsent: no reason field on %@", [update class]); return; }
-    NSInteger reason = *(NSInteger *)((uint8_t *)(__bridge void *)update + ivar_getOffset(reasonIvar));
-    IGTLog(@"unsent: %lu removed in %@, reason %ld", (unsigned long)keys.count, threadId, (long)reason);
-    if (reason != 0) return;
+    NSInteger reason = type && !strcmp(type, "q") ? *(NSInteger *)((uint8_t *)(__bridge void *)update + ivar_getOffset(reasonIvar)) : -1;
+    IGTLog(@"unsent: %lu removed in %@, reason %ld%@", (unsigned long)keys.count, threadId, (long)reason, incoming ? @" (incoming)" : @"");
+    if (!incoming && reason != 0) return;
     NSMutableArray *removed = [NSMutableArray array], *kept = [NSMutableArray array];
     for (id key in keys) {
         NSString *serverId = IGTIvar(key, "_messageServerId");
         if (![serverId isKindOfClass:NSString.class]) { [removed addObject:key]; continue; }
-        id message = IGTCachedMessage(applicator, threadId, serverId);
+        id message = IGTCachedMessage(threadId, serverId);
         BOOL mine = IGTIsMine(serverId, IGTMessageSender(message));
-        if (!mine) IGTNoteUnsent(applicator, serverId, message);
+        if (!mine) IGTNoteUnsent(serverId, message);
         if (!IGTFlag(@"keepUnsent") || (mine && !IGTFlag(@"keepMineToo"))) [removed addObject:key];
         else [kept addObject:serverId];
     }
@@ -174,7 +181,7 @@ static void IGTKeepUnsentIn(id applicator, id threadUpdate, NSString *threadId) 
 }
 
 // One entry of _applyThreadUpdates: (460: its threadUpdates list, else one threadUpdate) and its thread id.
-static void IGTKeepUnsent(id applicator, id cacheUpdate) {
+static void IGTKeepUnsent(id cacheUpdate) {
     NSArray *threadUpdates = IGTField(cacheUpdate, @"threadUpdates");
     if (![threadUpdates isKindOfClass:NSArray.class]) {
         id one = IGTField(cacheUpdate, @"threadUpdate");
@@ -186,7 +193,16 @@ static void IGTKeepUnsent(id applicator, id cacheUpdate) {
         return;
     }
     NSString *threadId = IGTField(cacheUpdate, @"threadId");
-    for (id threadUpdate in threadUpdates) IGTKeepUnsentIn(applicator, threadUpdate, threadId);
+    for (id threadUpdate in threadUpdates) IGTKeepRemovals(IGTField(threadUpdate, @"messageUpdate"), threadId, NO);
+}
+
+// The "remove messages" updates inside what IGDThreadDeltaUpdateFactory builds (an MDCore update wrapping a cache
+// thread update, its thread updates, their message update); found by key so a changed wrapper still reads.
+static void IGTFindRemovals(id obj, int depth, NSMutableArray *out) {
+    if (!obj || depth > 5) return;
+    if ([obj isKindOfClass:NSArray.class]) { for (id o in (NSArray *)obj) IGTFindRemovals(o, depth + 1, out); return; }
+    if (class_getInstanceVariable(object_getClass(obj), "_removeMessages_messageKeys")) { [out addObject:obj]; return; }
+    for (NSString *key in @[@"threadUpdates", @"threadUpdate", @"messageUpdate"]) IGTFindRemovals(IGTField(obj, key), depth + 1, out);
 }
 
 static NSArray<NSDictionary *> *IGTUnsentLogPage(void) {
@@ -223,7 +239,8 @@ void IGTOpenUnsentLog(UINavigationController *nav) {
 - (void)_applyThreadUpdates:(NSArray *)updates completion:(id)completion userAccess:(id)access {
     static BOOL logged;
     if (!logged && [updates isKindOfClass:NSArray.class] && updates.count) { logged = YES; IGTLog(@"unsent: watching %@ updates", [updates.firstObject class]); }
-    if ([updates isKindOfClass:NSArray.class]) for (id update in updates) IGTKeepUnsent(self, update);
+    gApplicator = self;
+    if ([updates isKindOfClass:NSArray.class]) for (id update in updates) IGTKeepUnsent(update);
     %orig;
 }
 %end
@@ -240,6 +257,22 @@ void IGTOpenUnsentLog(UINavigationController *nav) {
             }
         }
     return %orig;
+}
+%end
+%end
+
+// Someone else's unsend on 460 never reaches _applyThreadUpdates:; it's built here from the realtime delta
+// (RyukGram 2.2.0 hooks this too). Its "remove messages" update is trimmed the same way before it's applied.
+%group IncomingUnsent
+%hook IGDThreadDeltaUpdateFactory
+- (id)removeItemUpdatesForThreadId:(id)threadId itemId:(id)itemId sequenceId:(id)sequenceId {
+    id updates = %orig;
+    NSMutableArray *removals = [NSMutableArray array];
+    IGTFindRemovals(updates, 0, removals);
+    NSString *thread = [threadId isKindOfClass:NSString.class] ? threadId : [threadId description];
+    if (!removals.count) IGTLog(@"unsent: incoming %@ in %@, no removal found in %@", itemId, thread, [updates class]);
+    for (id update in removals) IGTKeepRemovals(update, thread, YES);
+    return updates;
 }
 %end
 %end
@@ -452,6 +485,10 @@ static char kNoteGestureKey;
     if (IGTCanHook(applicator, @selector(_applyThreadUpdates:completion:userAccess:), @"keep unsent")
         && IGTCanHook(removeProc, @selector(initWithDirectRepo:networker:threadId:messageKeys:reason:dataProvider:), @"keep unsent"))
         %init(Unsent);
+
+    Class deltaFactory = objc_getClass("IGDThreadDeltaUpdateFactory");
+    if (IGTCanHook(deltaFactory, @selector(removeItemUpdatesForThreadId:itemId:sequenceId:), @"keep unsent (incoming)"))
+        %init(IncomingUnsent);
 
     Class messageCell = objc_getClass("_TtC19IGDirectMessageCell19IGDirectMessageCell");
     if (IGTCanHook(messageCell, @selector(configureWithViewModel:ringViewSpecFactory:mobileConfig:), @"mark unsent")
