@@ -133,6 +133,7 @@ void IGTResetFollowData(void);
 void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check now"
 // The signed-in Instagram account is `pk` (kept in grx.myPK); a change swaps in that account's spoofing and follower data.
 void IGTNoteAccount(NSString *pk);
+BOOL IGTIsPerAccountKey(NSString *key); // a setting kept per Instagram account (key without "grx."): never synced
 
 // Instagram model selectors we call (verified in 457.0.0; always respondsToSelector-guarded).
 @protocol IGTMediaLike <NSObject>
@@ -176,7 +177,7 @@ NSDictionary *IGTFollowList(NSString *name); // @"Followers"/@"Following": snaps
 NSInteger IGTFollowScanCount(void);
 BOOL IGTFollowScanRunning(void);
 NSString *IGTFollowScanProgress(void);       // "Followers (1 of 2): 340 of 1,204", or nil when idle
-NSDictionary *IGTFollowData(void);           // everything GRx-follows.json holds, for the account backup
+NSDictionary *IGTFollowData(void);           // every account's follower lists on this phone, for the account backup
 void IGTReplaceFollowData(NSDictionary *data);
 id IGTCurrentUser(void); // your IGUser, or nil
 extern NSString *const IGTFollowScanChangedNotification; // a scan started or ended

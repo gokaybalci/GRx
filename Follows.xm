@@ -67,7 +67,20 @@ NSString *IGTProfilePicURL(id user) {
     return [url isKindOfClass:NSString.class] && [url length] ? url : nil;
 }
 
-NSDictionary *IGTFollowData(void) { return IGTFollowsData(); }
+// Every account's lists on this phone, for the GRx account backup: {"accounts": {pk: lists}}.
+// shortcut: one upload holds every account (the server caps it at 32 MB); send one per account if that's ever hit.
+NSDictionary *IGTFollowData(void) {
+    NSMutableDictionary *accounts = [NSMutableDictionary dictionary];
+    NSURL *docs = IGTFollowsFileFor(nil).URLByDeletingLastPathComponent;
+    for (NSString *file in [NSFileManager.defaultManager contentsOfDirectoryAtPath:docs.path error:nil]) {
+        if (![file hasPrefix:@"GRx-follows-"] || ![file hasSuffix:@".json"]) continue;
+        NSString *pk = [file substringWithRange:NSMakeRange(12, file.length - 17)];
+        NSData *raw = [NSData dataWithContentsOfURL:[docs URLByAppendingPathComponent:file]];
+        id lists = raw ? [NSJSONSerialization JSONObjectWithData:raw options:0 error:nil] : nil;
+        if (IGTIsPK(pk) && [lists isKindOfClass:NSDictionary.class]) accounts[pk] = lists;
+    }
+    return @{ @"accounts": accounts };
+}
 
 // Replaces every scan with `data` (a GRx account's copy). Goes through the file so the containers come back mutable.
 // Only what IGTCommitScan writes: lists keyed by name, each with string name and dictionary snapshot.
@@ -90,11 +103,21 @@ static BOOL IGTValidFollowData(NSDictionary *data) {
     return YES;
 }
 
-void IGTReplaceFollowData(NSDictionary *data) {
+// One account's lists into its file: `pk`, else the account the lists name (0.9.51 on), else the signed-in one.
+static void IGTWriteFollowData(NSDictionary *data, NSString *pk) {
     if (!IGTValidFollowData(data)) { IGTLog(@"follow data from the account was malformed: ignored"); return; }
-    NSString *owner = nil; // the Instagram account these lists are from (since 0.9.51), whichever one is signed in now
-    for (id entry in data.allValues) if ([entry isKindOfClass:NSDictionary.class] && entry[@"owner"]) owner = entry[@"owner"];
+    NSString *owner = pk;
+    for (id entry in data.allValues) if (!owner && [entry isKindOfClass:NSDictionary.class] && entry[@"owner"]) owner = entry[@"owner"];
     [[NSJSONSerialization dataWithJSONObject:data options:0 error:nil] writeToURL:owner ? IGTFollowsFileFor(owner) : IGTFollowsFile() atomically:YES];
+}
+
+// The backup holds every account (0.9.52 on, {"accounts": {pk: lists}}) or one account's lists (before).
+void IGTReplaceFollowData(NSDictionary *data) {
+    NSDictionary *accounts = data[@"accounts"];
+    if ([accounts isKindOfClass:NSDictionary.class]) {
+        for (NSString *pk in accounts)
+            if (IGTIsPK(pk) && [accounts[pk] isKindOfClass:NSDictionary.class]) IGTWriteFollowData(accounts[pk], pk);
+    } else IGTWriteFollowData(data, nil);
     gFollows = nil;
     [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
 }
@@ -317,11 +340,14 @@ static void IGTFollowScanEnded(void) {
     [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
 }
 
-// Kept per Instagram account: profile spoofing and when the follower check last ran (stored defaults keys).
+// Kept per Instagram account (stored defaults keys): profile spoofing, when the follower check last ran,
+// starred story viewers and the unsent messages log.
 static NSArray<NSString *> *IGTPerAccountKeys(void) {
     return @[@"grx.profileSpoof", @"grx.spoofName", @"grx.spoofPosts", @"grx.spoofFollowers", @"grx.spoofFollowing",
-             @"grx.spoofVerified", @"grx.followScanDone", @"grx.followScanTried"];
+             @"grx.spoofVerified", @"grx.followScanDone", @"grx.followScanTried", @"grx.starredViewers", @"grx.unsentLog"];
 }
+
+BOOL IGTIsPerAccountKey(NSString *key) { return [IGTPerAccountKeys() containsObject:[@"grx." stringByAppendingString:key]]; }
 
 // Instagram's signed-in account is `pk` (seen on your profile, after a switch, or from the session). On a change,
 // the old account's per-account values are filed under its id and the new one's come back (defaults the first time),

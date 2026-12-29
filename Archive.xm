@@ -28,7 +28,16 @@ static void IGTSaveStories(void) {
     [[NSJSONSerialization dataWithJSONObject:IGTStories() options:0 error:nil] writeToURL:IGTStoriesFile() atomically:YES];
 }
 
-static NSDictionary *IGTStarred(void) { // pk → username
+// Whether a saved story is the signed-in account's: its recorded owner (0.9.52 on), else the owner part of its
+// media id ("<media>_<owner>"). With neither, every account sees it, as before.
+static BOOL IGTStoryIsMine(NSString *mediaId) {
+    id owner = IGTStories()[mediaId][@"owner"];
+    NSRange r = [mediaId rangeOfString:@"_" options:NSBackwardsSearch];
+    if (!owner && r.location != NSNotFound) owner = [mediaId substringFromIndex:NSMaxRange(r)];
+    return !owner || [owner isEqual:[NSUserDefaults.standardUserDefaults stringForKey:@"grx.myPK"]];
+}
+
+static NSDictionary *IGTStarred(void) { // pk → username, per account (IGTNoteAccount swaps it)
     id v = [NSUserDefaults.standardUserDefaults objectForKey:@"grx.starredViewers"];
     return [v isKindOfClass:NSDictionary.class] ? v : @{};
 }
@@ -114,6 +123,8 @@ static void IGTFetchViewersPage(NSString *mediaId, NSString *maxId, NSMutableArr
 }
 
 static void IGTFetchNext(void) {
+    // Viewers load with the signed-in account's login: another account's stories wait until it's back.
+    while (gQueue.count && !IGTStoryIsMine(gQueue.firstObject)) [gQueue removeObjectAtIndex:0];
     if (gFetching || !gQueue.count) return;
     gFetching = gQueue.firstObject;
     [gQueue removeObjectAtIndex:0];
@@ -158,6 +169,7 @@ static void IGTRecordStory(id item, id session) {
     NSString *mine = [IGTSafeValue(session, @"pk") description];
     id owner = IGTSafeValue(media, @"user") ?: IGTSafeValue(media, @"owner");
     if (!mine.length || ![[IGTSafeValue(owner, @"pk") description] isEqualToString:mine]) return;
+    IGTNoteAccount(mine);
     id mediaId = IGTSafeValue(media, @"mediaId");
     if (![mediaId isKindOfClass:NSString.class] || ![mediaId length]) return;
     NSMutableDictionary *story = IGTStories()[mediaId];
@@ -167,9 +179,9 @@ static void IGTRecordStory(id item, id session) {
         story = [@{ @"taken": @((long long)taken.timeIntervalSince1970), @"updated": @0, @"viewers": [NSMutableArray array] } mutableCopy];
         if ([expires isKindOfClass:NSDate.class]) story[@"expires"] = @((long long)expires.timeIntervalSince1970);
         IGTStories()[mediaId] = story;
-        IGTSaveStories();
         IGTLog(@"story saved: %@", mediaId);
     }
+    if (![story[@"owner"] isEqual:mine]) { story[@"owner"] = mine; IGTSaveStories(); }
     if (![NSFileManager.defaultManager fileExistsAtPath:IGTThumbFile(mediaId).path]) IGTSaveThumb(mediaId, media);
     // Instagram hides viewers after 48 hours; fetching then would only return nothing.
     double now = NSDate.date.timeIntervalSince1970;
@@ -251,6 +263,7 @@ static NSArray<NSDictionary *> *IGTArchiveListPage(void) {
     }];
     NSMutableArray *rows = [NSMutableArray array];
     for (NSString *mediaId in ids) {
+        if (!IGTStoryIsMine(mediaId)) continue;
         NSDictionary *s = stories[mediaId];
         UIImage *thumb = [UIImage imageWithContentsOfFile:IGTThumbFile(mediaId).path];
         NSMutableDictionary *row = [@{ @"title": IGTStoryDate([s[@"taken"] doubleValue]),
@@ -261,7 +274,7 @@ static NSArray<NSDictionary *> *IGTArchiveListPage(void) {
         if (thumb) row[@"image"] = thumb; else row[@"icon"] = @"photo";
         [rows addObject:row];
     }
-    return @[ @{ @"items": rows, @"footer": rows.count ? @"Saved on this iPhone only."
+    return @[ @{ @"items": rows, @"footer": rows.count ? @"Saved on this iPhone only. Each Instagram account has its own archive."
         : @"No stories saved yet. Open one of your own stories in Instagram and GRx saves it with its viewers." } ];
 }
 

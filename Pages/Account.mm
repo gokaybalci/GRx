@@ -93,7 +93,7 @@ static void IGTAPI(NSString *method, NSString *path, id body, void (^done)(NSDic
 
 // Security and storage-fix switches stay per install: a server (or a stolen session) must not be able to turn them off.
 static BOOL IGTAccountLocalOnly(NSString *key) {
-    return [@[@"lockSettings", @"keychainFix"] containsObject:key];
+    return [@[@"lockSettings", @"keychainFix"] containsObject:key] || IGTIsPerAccountKey(key); // per-account: this phone only
 }
 
 // Settings that sync: what the export holds, minus anything JSON can't carry.
@@ -161,7 +161,7 @@ static void IGTRestore(BOOL automatic) {
         if (![payload isKindOfClass:NSDictionary.class]) { if (!automatic) IGTToast(@"No settings saved in this account yet"); return; }
         if (updated) IGTSetApplied(gLastSaved = updated);
         NSMutableDictionary *settings = [payload[@"settings"] isKindOfClass:NSDictionary.class] ? [payload[@"settings"] mutableCopy] : nil;
-        [settings removeObjectsForKeys:@[@"lockSettings", @"keychainFix"]];
+        for (NSString *k in settings.allKeys) if (IGTAccountLocalOnly(k)) [settings removeObjectForKey:k];
         gRestoring = YES;
         int restored = IGTApplySettings(settings);
         gRestoring = NO;
