@@ -93,7 +93,7 @@ Features grouped by area.
 - ✅ Hold a profile photo to see it full size and save it (`profilePhotoZoom`, off by default)
 - ✅ Action button at the top of profiles: profile info, view/save the HD profile picture, copy username/name/bio/ID/link, share (`profileActionButton`, `profileActionTap`)
 - ✅ Follow label style (`followLabelStyle`) and the label in followers & following lists (`followsYouLabelLists`)
-- ✅ Profile spoofing: your own name, counts and badge, on this device only (`profileSpoof`)
+- ✅ Profile spoofing: your own name, counts and badge, on this device only (`profileSpoof`), per Instagram account
 - ➕ Action button: download posts, copy URL
 - ➕ Follow confirmation
 - ➕ Grid info overlay (date, likes, comments, views, reposts, shares)

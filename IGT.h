@@ -131,6 +131,8 @@ void IGTRebindSymbols(const IGTRebinding *rebindings, int count);
 // Unfollower tracker (Follows.xm)
 void IGTResetFollowData(void);
 void IGTRunFollowScan(BOOL manual); // once a day on its own; manual = "Check now"
+// The signed-in Instagram account is `pk` (kept in grx.myPK); a change swaps in that account's spoofing and follower data.
+void IGTNoteAccount(NSString *pk);
 
 // Instagram model selectors we call (verified in 457.0.0; always respondsToSelector-guarded).
 @protocol IGTMediaLike <NSObject>

@@ -305,9 +305,7 @@ static void IGTLayoutProfilePill(UIView *header) {
     anchor = IGTLayoutActionButton(header, anchor);
     label.hidden = YES;
     id me = [profile respondsToSelector:@selector(user)] ? [profile performSelector:@selector(user)] : nil;
-    NSString *myPK = [IGTSafeValue(me, @"pk") description];
-    if (myPK.length && ![myPK isEqualToString:[NSUserDefaults.standardUserDefaults stringForKey:@"grx.myPK"]])
-        [NSUserDefaults.standardUserDefaults setObject:myPK forKey:@"grx.myPK"];
+    IGTNoteAccount([IGTSafeValue(me, @"pk") description]);
     if (!pill) {
         pill = IGTPillButton(@"GRx settings", ^{ IGTOpenSettings(); });
         pill.tag = kProfileButtonTag;

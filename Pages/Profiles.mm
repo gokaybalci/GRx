@@ -25,7 +25,8 @@ static NSDictionary *IGTSpoofRow(NSString *key, NSString *title, BOOL number) {
 static NSArray<NSDictionary *> *IGTProfileSpoofingPage(void) {
     IGTChoices verified = ^{ return @[@[@"", @"Unchanged"], @[@"1", @"Verified"]]; };
     return @[
-        @{ @"footer": @"Changes how your own profile looks on this device only. Other people keep seeing the real values.", @"items": @[
+        @{ @"footer": @"Changes how your own profile looks on this device only. Other people keep seeing the real values. "
+                      @"Each Instagram account on this phone has its own values.", @"items": @[
             @{ @"key": @"profileSpoof", @"title": @"Profile Spoofing", @"default": @NO },
         ] },
         @{ @"title": @"Values", @"items": @[

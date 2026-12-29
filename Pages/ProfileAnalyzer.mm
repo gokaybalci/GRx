@@ -5,7 +5,7 @@
 
 NSArray<NSDictionary *> *IGTProfileAnalyzerPage(void) {
     return @[
-        @{ @"footer": @"GRx checks your followers once a day while Instagram is open, slowly, like scrolling the list. Accounts over 10,000 followers can't be tracked. Scans stay on this phone unless you log in to a GRx account (Settings › Account), which backs them up.",
+        @{ @"footer": @"GRx checks your followers once a day while Instagram is open, slowly, like scrolling the list. Accounts over 10,000 followers can't be tracked. Each Instagram account on this phone is tracked on its own. Scans stay on this phone unless you log in to a GRx account (Settings › Account), which backs them up.",
            @"items": @[
             @{ @"key": @"followTracker", @"title": @"Track Unfollowers", @"default": @YES },
             @{ @"title": @"Reset Follower Data", @"action": [^(UINavigationController *nav) {

@@ -1,15 +1,31 @@
 // Unfollower tracker. Once a day, while Instagram is open, GRx loads your own Followers and Following
 // lists through Instagram's own list loader (your normal login, one page every few seconds), and
 // compares each complete list with the previous one. Lists over kIGTFollowLimit are skipped: loading
-// them would take too long and trip Instagram's rate limits. Data stays in Documents/GRx-follows.json.
+// them would take too long and trip Instagram's rate limits. Data stays in Documents/GRx-follows-<your pk>.json,
+// one file per Instagram account on this phone.
 #import "IGT.h"
 
 static const NSUInteger kIGTFollowLimit = 10000;
 static NSMutableDictionary *gFollows; // main thread only
 
-static NSURL *IGTFollowsFile(void) {
+// Instagram's account ids are digits; anything else never becomes a file name or the current account.
+static BOOL IGTIsPK(id pk) {
+    return [pk isKindOfClass:NSString.class] && [pk length]
+        && [pk rangeOfCharacterFromSet:NSCharacterSet.decimalDigitCharacterSet.invertedSet].location == NSNotFound;
+}
+
+static NSURL *IGTFollowsFileFor(NSString *pk) {
     NSURL *docs = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
-    return [docs URLByAppendingPathComponent:@"GRx-follows.json"];
+    return [docs URLByAppendingPathComponent:pk.length ? [NSString stringWithFormat:@"GRx-follows-%@.json", pk] : @"GRx-follows.json"];
+}
+
+// The current account's file. Before 0.9.51 one file held every account's lists: the first account seen takes it
+// over, and IGTCommitScan won't compare it with a scan of an account it can't tell is the same.
+static NSURL *IGTFollowsFile(void) {
+    NSURL *mine = IGTFollowsFileFor([NSUserDefaults.standardUserDefaults stringForKey:@"grx.myPK"]), *legacy = IGTFollowsFileFor(nil);
+    if (![mine isEqual:legacy] && ![NSFileManager.defaultManager fileExistsAtPath:mine.path])
+        [NSFileManager.defaultManager moveItemAtURL:legacy toURL:mine error:nil];
+    return mine;
 }
 
 static NSMutableDictionary *IGTFollowsData(void) {
@@ -62,6 +78,7 @@ static BOOL IGTValidFollowData(NSDictionary *data) {
         if (![entry isKindOfClass:NSDictionary.class] || ![entry[@"name"] isKindOfClass:NSString.class]
             || ![entry[@"snapshot"] isKindOfClass:NSDictionary.class]) return NO;
         for (NSString *k in @[@"pics", @"private", @"names", @"verified"]) if (entry[k] && ![entry[k] isKindOfClass:NSDictionary.class]) return NO;
+        if (entry[@"owner"] && !IGTIsPK(entry[@"owner"])) return NO;
         if (entry[@"changes"] && ![entry[@"changes"] isKindOfClass:NSArray.class]) return NO;
         for (id change in entry[@"changes"]) { // the dashboard walks these
             if (![change isKindOfClass:NSDictionary.class]) return NO;
@@ -75,7 +92,9 @@ static BOOL IGTValidFollowData(NSDictionary *data) {
 
 void IGTReplaceFollowData(NSDictionary *data) {
     if (!IGTValidFollowData(data)) { IGTLog(@"follow data from the account was malformed: ignored"); return; }
-    [[NSJSONSerialization dataWithJSONObject:data options:0 error:nil] writeToURL:IGTFollowsFile() atomically:YES];
+    NSString *owner = nil; // the Instagram account these lists are from (since 0.9.51), whichever one is signed in now
+    for (id entry in data.allValues) if ([entry isKindOfClass:NSDictionary.class] && entry[@"owner"]) owner = entry[@"owner"];
+    [[NSJSONSerialization dataWithJSONObject:data options:0 error:nil] writeToURL:owner ? IGTFollowsFileFor(owner) : IGTFollowsFile() atomically:YES];
     gFollows = nil;
     [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
 }
@@ -108,10 +127,11 @@ static NSArray<NSString *> *IGTProfileChanges(NSString *pk, NSDictionary *old, N
 }
 
 static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSString *, NSString *> *scan, NSDictionary *pics, NSDictionary *privates,
-                          NSDictionary *names, NSDictionary *verified) {
+                          NSDictionary *names, NSDictionary *verified, NSString *owner) {
     NSMutableDictionary *data = IGTFollowsData();
     NSMutableDictionary *entry = [data[typeKey] mutableCopy] ?: [NSMutableDictionary dictionary];
-    NSDictionary *previous = entry[@"snapshot"];
+    // Only a list of this same account is compared; one saved before 0.9.51 (no owner) may be another account's.
+    NSDictionary *previous = [entry[@"owner"] isEqual:owner] ? entry[@"snapshot"] : nil;
     NSString *message = nil;
     if ([previous isKindOfClass:NSDictionary.class]) {
         NSMutableDictionary *lost = [NSMutableDictionary dictionary], *gained = [NSMutableDictionary dictionary];
@@ -139,6 +159,7 @@ static void IGTCommitScan(NSString *typeKey, NSString *name, NSDictionary<NSStri
     entry[@"names"] = names;
     entry[@"verified"] = verified;
     entry[@"name"] = name;
+    entry[@"owner"] = owner;
     entry[@"date"] = IGTNow();
     for (NSString *key in data.allKeys) // older versions keyed lists by Instagram's list type number
         if (![key isEqualToString:typeKey] && [data[key] isKindOfClass:NSDictionary.class] && [data[key][@"name"] isEqualToString:name])
@@ -184,6 +205,7 @@ id IGTFindUserSession(void) {
 @interface IGTFollowScanner : NSObject
 @property (nonatomic, strong) IGTUserListSource *source;
 @property (nonatomic, copy) NSString *name;
+@property (nonatomic, copy) NSString *pk; // the account whose list this is
 @property (nonatomic) NSUInteger total; // the profile's count for this list, 0 when unknown
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *scan;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSString *> *pics; // pk → profile picture URL
@@ -199,6 +221,7 @@ id IGTFindUserSession(void) {
 + (instancetype)scanList:(NSString *)name session:(id)session pk:(NSString *)pk done:(void (^)(BOOL ok))done {
     IGTFollowScanner *s = [self new];
     s.name = name;
+    s.pk = pk;
     s.total = [IGTSafeValue(IGTSafeValue(session, @"user"), [name isEqualToString:@"Followers"] ? @"followerCount" : @"followingCount") unsignedIntegerValue];
     s.done = done;
     s.scan = [NSMutableDictionary dictionary];
@@ -229,7 +252,7 @@ id IGTFindUserSession(void) {
 - (void)finish:(BOOL)ok why:(NSString *)why {
     if (!self.done) return;
     IGTLog(@"follow scan %@: %@ (%lu users)", ok ? @"finished" : @"stopped", why, (unsigned long)self.scan.count);
-    if (ok) IGTCommitScan(self.name, self.name, self.scan, self.pics, self.privates, self.names, self.verified);
+    if (ok) IGTCommitScan(self.name, self.name, self.scan, self.pics, self.privates, self.names, self.verified, self.pk);
     void (^done)(BOOL) = self.done;
     self.done = nil;
     [self.source setDelegate:nil];
@@ -294,14 +317,44 @@ static void IGTFollowScanEnded(void) {
     [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
 }
 
+// Kept per Instagram account: profile spoofing and when the follower check last ran (stored defaults keys).
+static NSArray<NSString *> *IGTPerAccountKeys(void) {
+    return @[@"grx.profileSpoof", @"grx.spoofName", @"grx.spoofPosts", @"grx.spoofFollowers", @"grx.spoofFollowing",
+             @"grx.spoofVerified", @"grx.followScanDone", @"grx.followScanTried"];
+}
+
+// Instagram's signed-in account is `pk` (seen on your profile, after a switch, or from the session). On a change,
+// the old account's per-account values are filed under its id and the new one's come back (defaults the first time),
+// and the follower lists reload from the new account's file. The first account ever seen keeps what is set.
+void IGTNoteAccount(NSString *pk) {
+    NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
+    NSString *old = [d stringForKey:@"grx.myPK"];
+    if (!IGTIsPK(pk) || [pk isEqualToString:old]) return;
+    if (old.length) {
+        NSMutableDictionary *mine = [NSMutableDictionary dictionary];
+        for (NSString *k in IGTPerAccountKeys()) if ([d objectForKey:k]) mine[k] = [d objectForKey:k];
+        [d setObject:mine forKey:[@"grx.perAccount." stringByAppendingString:old]];
+        NSDictionary *theirs = [d dictionaryForKey:[@"grx.perAccount." stringByAppendingString:pk]];
+        for (NSString *k in IGTPerAccountKeys()) theirs[k] ? [d setObject:theirs[k] forKey:k] : [d removeObjectForKey:k];
+    }
+    [d setObject:pk forKey:@"grx.myPK"];
+    IGTLog(@"account: %@ → %@", old.length ? old : @"none", pk);
+    [gScanner finish:NO why:@"account switched"];
+    gFollows = nil;
+    [NSNotificationCenter.defaultCenter postNotificationName:IGTSettingsChangedNotification object:@"profileSpoof"];
+    [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
+}
+
 // Followers, then Following. `manual` ("Scan") runs even with tracking off, skips the once-a-day check and reports the result.
 void IGTRunFollowScan(BOOL manual) {
-    if (gScanner || (!manual && !IGTFlag(@"followTracker")) || !objc_getClass("IGUserListNetworkDataSource")) return;
+    if (gScanner) return;
+    id session = IGTFindUserSession();
+    IGTNoteAccount([IGTSafeValue(session, @"pk") description]); // the dates below and the saved lists are this account's
+    if ((!manual && !IGTFlag(@"followTracker")) || !objc_getClass("IGUserListNetworkDataSource")) return;
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     NSDate *last = [d objectForKey:@"grx.followScanDone"], *tried = [d objectForKey:@"grx.followScanTried"];
     if (!manual && ((last && -last.timeIntervalSinceNow < 24 * 3600) || (tried && -tried.timeIntervalSinceNow < 3600))) return;
-    id session = IGTFindUserSession();
-    NSString *pk = [IGTSafeValue(session, @"pk") description] ?: [d stringForKey:@"grx.myPK"];
+    NSString *pk = [d stringForKey:@"grx.myPK"];
     if (!session || !pk.length) { if (manual) IGTToast(@"Open your profile once, then try again"); return; }
     id me = IGTSafeValue(session, @"user");
     for (NSString *key in @[@"followerCount", @"followingCount"]) {
@@ -329,8 +382,20 @@ void IGTRunFollowScan(BOOL manual) {
     [NSNotificationCenter.defaultCenter postNotificationName:IGTFollowScanChangedNotification object:nil];
 }
 
+// Instagram tells its tab bar when you switch accounts (460).
+%group AccountSwitch
+%hook IGTabBarController
+- (void)didSwitchToAccountWithUserPk:(id)pk {
+    %orig;
+    IGTNoteAccount([pk description]);
+}
+%end
+%end
+
 %ctor {
     if (IGTIsExtension()) return;
+    if (IGTCanHook(objc_getClass("IGTabBarController"), @selector(didSwitchToAccountWithUserPk:), @"per-account data"))
+        %init(AccountSwitch);
     // First check about half a minute after Instagram opens or comes back, once a day.
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil
                                                      queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
