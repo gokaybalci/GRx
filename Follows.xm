@@ -344,7 +344,7 @@ static void IGTFollowScanEnded(void) {
 // starred story viewers and the unsent messages log.
 static NSArray<NSString *> *IGTPerAccountKeys(void) {
     return @[@"grx.profileSpoof", @"grx.spoofName", @"grx.spoofPosts", @"grx.spoofFollowers", @"grx.spoofFollowing",
-             @"grx.spoofVerified", @"grx.followScanDone", @"grx.followScanTried", @"grx.starredViewers", @"grx.unsentLog"];
+             @"grx.spoofVerified", @"grx.followScanDone", @"grx.followScanTried", @"grx.starredViewers", @"grx.unsentMessages"];
 }
 
 BOOL IGTIsPerAccountKey(NSString *key) { return [IGTPerAccountKeys() containsObject:[@"grx." stringByAppendingString:key]]; }

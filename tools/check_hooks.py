@@ -18,7 +18,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-BINARIES = ['Instagram', 'Frameworks/FBSharedFramework.framework/FBSharedFramework']
+BINARIES = ['Instagram', 'Frameworks/FBSharedFramework.framework/FBSharedFramework',
+            'PlugIns/InstagramNotificationExtension.appex/InstagramNotificationExtension']
 
 
 def hooks():

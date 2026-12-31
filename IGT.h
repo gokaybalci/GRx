@@ -9,7 +9,7 @@ NSURL *IGTLogFileURL(void);
 #define IGTLog(fmt, ...) IGTLogLine([NSString stringWithFormat:fmt, ##__VA_ARGS__])
 
 // Signing and storage (Helpers.mm, Keychain.mm). GRx also loads into Instagram's notification extension,
-// where only the storage fixes run.
+// where only the storage fixes and Notifications.xm run.
 id IGTEntitlement(NSString *key);
 BOOL IGTIsExtension(void);
 NSString *IGTSharedAppGroup(void); // first signed app group, shared by the app and its extensions; nil if none

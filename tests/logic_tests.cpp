@@ -22,6 +22,11 @@ int main() {
     CHECK(IGTFirstUnwatched(2, 4, watched) == 2); // Instagram's pick not watched: unchanged
     CHECK(IGTFirstUnwatched(3, 4, watched) == 3); // all watched from there: unchanged
     CHECK(IGTFirstUnwatched(0, 2, watched) == 0);
+    CHECK(IGTIsInstantsPush("ig_peek_sent", nullptr));
+    CHECK(IGTIsInstantsPush("shots_peek_sent", ""));
+    CHECK(IGTIsInstantsPush("other", "quick_snaps_from_author?author_id=1"));
+    CHECK(!IGTIsInstantsPush("direct_v2_message", "direct_v2?id=1"));
+    CHECK(!IGTIsInstantsPush(nullptr, nullptr));
     printf(failed ? "%d failed\n" : "all passed\n", failed);
     return failed != 0;
 }

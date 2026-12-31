@@ -82,8 +82,8 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
                 @{ @"key": @"hideBlendButton", @"title": @"Blend Button", @"default": @YES },
                 @{ @"key": @"hideInboxIntros", @"title": @"Feature Intros", @"default": @YES,
                    @"subtitle": @"The \"Introducing the Instagram map\" and \"Introducing instants\" sheets in your chats list, and the group chat tip and link note when sharing." },
-                @{ @"key": @"hideInstantsStack", @"title": @"Instants Corner Stack", @"default": @YES,
-                   @"subtitle": @"The floating Instants photos at the side of your chats list. Takes effect when the chats list reopens." },
+                @{ @"key": @"hideInstantsStack", @"title": @"Instants", @"default": @YES,
+                   @"subtitle": @"The floating Instants photos at the side of your chats list, and notifications about new Instants. The photos go when the chats list reopens." },
             ]),
             IGTPlace(@"Meta AI", @"", @[
                 @{ @"key": @"hideMetaAI", @"title": @"On Posts", @"default": @YES },

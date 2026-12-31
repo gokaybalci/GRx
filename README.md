@@ -30,6 +30,7 @@ deliberately not built (⛔).
 | `Chats.xm` | Keep unsent messages (log and alerts), Quick Controls, hold a note to copy, swipe-up disappearing messages |
 | `Audio.xm` | Download button on the audio page |
 | `Archive.xm` | Stories Archive: saves your own stories and their viewers |
+| `Notifications.xm` | Silences notifications about new Instants while Instants are hidden (runs in the notification extension) |
 | `Links.xm` | `instagram://grx` links for the Shortcuts app (page links, and switch links behind Settings Lock and a confirm) |
 | `Migrate.mm` | One-time move of settings and files from the old IGG name to GRx |
 | `Logic.h`, `tests/` | Pure rules with a host-side test (`make test`) |

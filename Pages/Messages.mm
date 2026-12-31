@@ -8,9 +8,9 @@ NSArray<NSDictionary *> *IGTMessagesPage(void) {
             @{ @"key": @"keepMineToo", @"title": @"Keep Mine Too", @"default": @YES,
                @"subtitle": @"Also keep messages you unsend yourself. When off, unsending your own message removes it from the chat as usual." },
             @{ @"key": @"markUnsent", @"title": @"Mark Unsent Messages", @"default": @YES,
-               @"subtitle": @"Shows a red-orange ✕ next to messages someone unsent." },
+               @"subtitle": @"Shows a red-orange ✕ on the corner of messages someone unsent." },
             @{ @"key": @"alertUnsent", @"title": @"Alert When a Message Is Unsent", @"default": @YES },
-            @{ @"key": @"unsentLog", @"title": @"Keep a Log", @"default": @NO },
+            @{ @"key": @"unsentLog", @"title": @"Keep a Log", @"default": @YES },
             @{ @"title": @"Unsent Messages Log", @"action": [^(UINavigationController *nav) { IGTOpenUnsentLog(nav); } copy] },
         ] },
         @{ @"title": @"Notes", @"items": @[
