@@ -3,6 +3,7 @@
 
 @interface IGStoryViewerViewController : UIViewController @end
 @interface IGStoryDataController : NSObject @end
+@interface IGStoryViewerDataStore : NSObject @end
 @interface IGSundialViewerUFIViewModel : NSObject @end
 @interface IGSundialFeedNetworkSource : NSObject @end
 @interface IGSundialUnconnectedFeedNetworkSource : NSObject @end
@@ -36,6 +37,31 @@ static BOOL IGTClassHas(id o, NSString *part) {
     __weak id weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{ [(id<IGTMediaLike>)weakSelf advancePastLastItemWithNavigationAction:0]; });
 }
+%end
+%end
+
+// The full-screen "Recent Stories / View Stories" card, put before a batch of friends' unseen stories. Instagram builds
+// it in Swift from several places, but every story list goes through this store (RyukGram hooks the same two methods).
+static NSArray *IGTWithoutChainingCards(NSArray *models) {
+    if (!IGTFlag(@"hideStoryNetego") || ![models isKindOfClass:NSArray.class]) return models;
+    NSMutableArray *kept = [NSMutableArray arrayWithCapacity:models.count];
+    for (id model in models) {
+        id items = IGTObjGetter(model, @selector(items)), pk = IGTObjGetter(model, @selector(reelPK));
+        id first = [items isKindOfClass:NSArray.class] ? [items firstObject] : nil;
+        // The reel is "connected_story_chaining_midcard", its one item an IGStoryChainingMidcardItem.
+        BOOL card = IGTClassHas(first, @"ChainingMidcard")
+            || ([pk isKindOfClass:NSString.class] && [pk hasSuffix:@"story_chaining_midcard"]);
+        if (!card) [kept addObject:model];
+    }
+    if (!kept.count || kept.count == models.count) return models; // never hand the viewer an empty list
+    IGTLog(@"removed the Recent Stories card");
+    return kept;
+}
+
+%group StoryChainingCard
+%hook IGStoryViewerDataStore
+- (void)replaceModelItems:(NSArray *)models { %orig(IGTWithoutChainingCards(models)); }
+- (void)replaceModelItems:(NSArray *)models maxCount:(NSInteger)max { %orig(IGTWithoutChainingCards(models), max); }
 %end
 %end
 
@@ -188,6 +214,9 @@ static NSSet *IGTInboxIntroKeys(void) {
     Class viewer = objc_getClass("IGStoryViewerViewController");
     if (IGTCanHook(viewer, @selector(updateFocusedModelItem:), @"story cards")
         && IGTCanHook(viewer, @selector(advancePastLastItemWithNavigationAction:), @"story cards")) %init(StoryCards);
+    Class store = objc_getClass("IGStoryViewerDataStore");
+    if (IGTCanHook(store, @selector(replaceModelItems:), @"Recent Stories card")
+        && IGTCanHook(store, @selector(replaceModelItems:maxCount:), @"Recent Stories card")) %init(StoryChainingCard);
     Class music = objc_getClass("_TtC34IGStoryMusicMidcardViewControllers33IGStoryMusicMidcardViewController");
     if (IGTCanHook(music, @selector(storyViewerModelsWithIndex:allViewModels:musicMidcardModel:), @"story music card"))
         %init(StoryMusic, IGStoryMusicMidcardViewController = music);

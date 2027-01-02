@@ -63,7 +63,8 @@ NSArray<NSDictionary *> *IGTAdsPage(void) {
                    @"subtitle": @"Cards asking you to try other features." },
             ]]),
             IGTPlace(@"Stories", @"Cards between stories are skipped as soon as they show.", [IGTAdRow(@"hideStoryAds", @"Story Ads") arrayByAddingObjectsFromArray:@[
-                @{ @"key": @"hideStoryNetego", @"title": @"Suggested Cards Between Stories", @"default": @YES },
+                @{ @"key": @"hideStoryNetego", @"title": @"Suggested Cards Between Stories", @"default": @YES,
+                   @"subtitle": @"Also the “Recent Stories” screen." },
                 @{ @"key": @"hideStorySuggestedUsers", @"title": @"Suggested Accounts", @"default": @YES },
                 @{ @"key": @"hideStoryTrending", @"title": @"Trending Prompts", @"default": @YES },
                 @{ @"key": @"hideStoryMusic", @"title": @"Music Suggestions", @"default": @YES,

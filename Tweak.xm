@@ -9,6 +9,7 @@
 @interface IGSundialViewerVerticalUFI : UIView @end
 @interface IGStoryLikesInteractionControllingImpl : NSObject @end
 @interface IGDirectThreadCallButtonsCoordinator : NSObject @end
+@interface IGAppDelegate : UIResponder @end
 
 %group Feed
 %hook IGHomeMainFeedViewController
@@ -91,6 +92,19 @@
 %end
 %end
 
+// Instagram is portrait, but while an alert is up it asks the screen under the alert, which usually falls back to
+// UIKit's default and allows landscape. Keep the screen the way it is until the alert closes (Instagram's alerts too).
+%group AlertRotation
+%hook IGAppDelegate
+- (UIInterfaceOrientationMask)application:(UIApplication *)app supportedInterfaceOrientationsForWindow:(UIWindow *)window {
+    UIInterfaceOrientationMask allowed = %orig;
+    if (![IGTTopViewController() isKindOfClass:UIAlertController.class]) return allowed;
+    UIInterfaceOrientationMask now = allowed & (1 << IGTKeyWindow().windowScene.interfaceOrientation);
+    return now ?: allowed; // never an empty mask: UIKit throws on it
+}
+%end
+%end
+
 %ctor {
     if (IGTIsExtension()) return;
     Class feed = objc_getClass("_TtC14IGHomeMainFeed28IGHomeMainFeedViewController"); // Swift class
@@ -113,4 +127,8 @@
 
     if (IGTCanHook(objc_getClass("IGDirectThreadCallButtonsCoordinator"), @selector(_didTapButtonWithCallType:tapSource:), @"call confirm"))
         %init(CallConfirm);
+
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone // Instagram does rotate on iPad
+        && IGTCanHook(objc_getClass("IGAppDelegate"), @selector(application:supportedInterfaceOrientationsForWindow:), @"alert rotation"))
+        %init(AlertRotation);
 }

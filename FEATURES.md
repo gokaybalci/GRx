@@ -42,6 +42,7 @@ Features grouped by area.
 - ➕ Playback controls: speed, volume, skip, frame step, PiP, save frame
 - ✅ Skip sponsored stories (`hideStoryAds`)
 - ➕ Stories filtering: suggested users, trending, music, Meta AI and Threads cards
+- ✅ Hide the "Recent Stories" screen between stories (`hideStoryNetego`)
 - ✅ Hide the "Share what's on repeat" music card between stories (`hideStoryMusic`)
 - ➕ Hide story comments
 
